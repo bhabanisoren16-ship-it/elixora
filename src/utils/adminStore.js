@@ -5,7 +5,9 @@ import {
   saveRegistrationToSupabase, 
   fetchRegistrationsFromSupabase,  
   updateAttendanceInSupabase, 
+  updateRegistrationStatusInSupabase,
   deleteRegistrationFromSupabase,
+  clearAllRegistrationsInSupabase,
   subscribeToSupabaseRegistrations,
   syncAllRegistrationsToSupabase 
 } from '../services/supabaseService.js';
@@ -182,6 +184,92 @@ function sanitizeRegistrations(list) {
 // Real-time backend synchronization manager
 let isRealtimeStarted = false;
 let sseConnection = null;
+let supabaseUnsubscribe = null;
+let pollingTimer = null;
+
+function mergeRecordWithLocal(remote, localMatch) {
+  if (!remote) return null;
+  const cleanRemote = { ...remote };
+  const hasTicket = cleanRemote._hasRemoteTicketId;
+  const hasFood = cleanRemote._hasRemoteFood;
+  const hasQuote = cleanRemote._hasRemoteQuote;
+  const hasStatus = cleanRemote._hasRemoteStatus;
+  const hasAttendance = cleanRemote._hasRemoteAttendance;
+
+  delete cleanRemote._hasRemoteTicketId;
+  delete cleanRemote._hasRemoteFood;
+  delete cleanRemote._hasRemoteQuote;
+  delete cleanRemote._hasRemoteStatus;
+  delete cleanRemote._hasRemoteAttendance;
+
+  if (!localMatch) return cleanRemote;
+
+  return {
+    ...localMatch,
+    ...cleanRemote,
+    _id: cleanRemote.id || localMatch._id || cleanRemote._id,
+    ticketId: hasTicket ? cleanRemote.ticketId : (localMatch.ticketId || cleanRemote.ticketId),
+    food: hasFood ? cleanRemote.food : (localMatch.food || localMatch.diet || cleanRemote.food),
+    diet: hasFood ? cleanRemote.diet : (localMatch.diet || localMatch.food || cleanRemote.diet),
+    status: hasStatus ? cleanRemote.status : (localMatch.status || cleanRemote.status),
+    rejectionReason: localMatch.rejectionReason ?? cleanRemote.rejectionReason,
+    reviewedAt: localMatch.reviewedAt ?? cleanRemote.reviewedAt,
+    seniorQuote: hasQuote ? cleanRemote.seniorQuote : (localMatch.seniorQuote || cleanRemote.seniorQuote),
+    email: localMatch.email || cleanRemote.email || '',
+    checkedIn: hasAttendance ? cleanRemote.checkedIn : Boolean(localMatch.checkedIn),
+    checkedInAt: hasAttendance ? cleanRemote.checkedInAt : (localMatch.checkedInAt || cleanRemote.checkedInAt),
+    checkedInGate: localMatch.checkedInGate || cleanRemote.checkedInGate || null,
+    entryGate: localMatch.entryGate || (cleanRemote.isSenior ? 'Gate 1 (Presidential Arch)' : 'Gate 2 (Aurora North Arch)'),
+    tableZone: localMatch.tableZone || (cleanRemote.isSenior ? 'VIP Lounge' : 'Arena Floor'),
+    screenshot: cleanRemote.screenshot || localMatch.screenshot || null,
+  };
+}
+
+function mergeSupabaseWithLocal(remoteList, existingLocalList = []) {
+  const deletedIds = getCleanDeletedIds();
+  const deduped = [];
+  const seenRolls = new Set();
+  const seenIds = new Set();
+
+  for (const r of remoteList) {
+    if (!r) continue;
+    const cleanRoll = (r.rollNo || '').trim().toUpperCase();
+    if (
+      deletedIds.has(r.ticketId) ||
+      (cleanRoll && deletedIds.has(cleanRoll)) ||
+      (r.id && deletedIds.has(r.id)) ||
+      (r._id && deletedIds.has(r._id))
+    ) {
+      continue;
+    }
+    if (r.id && seenIds.has(r.id)) continue;
+    if (cleanRoll && seenRolls.has(cleanRoll)) continue;
+
+    if (r.id) seenIds.add(r.id);
+    if (cleanRoll) seenRolls.add(cleanRoll);
+
+    const localMatch = existingLocalList.find((l) =>
+      (l.id && r.id && l.id === r.id) ||
+      (cleanRoll && l.rollNo && l.rollNo.trim().toUpperCase() === cleanRoll) ||
+      (l.ticketId && r.ticketId && l.ticketId === r.ticketId)
+    );
+    deduped.push(mergeRecordWithLocal(r, localMatch));
+  }
+
+  return deduped;
+}
+
+function isRecordDeleted(record) {
+  if (!record) return true;
+  const deletedIds = getCleanDeletedIds();
+  const cleanRoll = (record.rollNo || '').trim().toUpperCase();
+  return Boolean(
+    deletedIds.has(record.ticketId) ||
+    (cleanRoll && deletedIds.has(cleanRoll)) ||
+    (record.id && deletedIds.has(record.id)) ||
+    (record._id && deletedIds.has(record._id))
+  );
+}
 
 export function getAdminAuthHeaders() {
   const envPin = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ADMIN_PIN) || '';
@@ -213,37 +301,29 @@ async function fetchRegistrationsFromBackend() {
   if (!isAdminAuthenticated()) {
     return safeGet(STORAGE_KEYS.REGISTRATIONS, []);
   }
-  if (typeof window === 'undefined') return [];
   try {
+    const currentLocal = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
+
     // 1. Prioritize Cloud Supabase if configured
     if (isSupabaseConfigured()) {
       const supaList = await fetchRegistrationsFromSupabase();
       if (Array.isArray(supaList)) {
-        const deletedIds = getCleanDeletedIds();
-
-        // Filter out any deleted items from supaList
-        const activeSupaList = supaList.filter(
-          (s) => !deletedIds.has(s.ticketId) && 
-                 !deletedIds.has(s.rollNo) && 
-                 !(s.rollNo && deletedIds.has(s.rollNo.toUpperCase())) && 
-                 !deletedIds.has(s.id) &&
-                 !deletedIds.has(s._id)
-        );
-
-        safeSet(STORAGE_KEYS.REGISTRATIONS, activeSupaList);
-        return activeSupaList;
+        const merged = mergeSupabaseWithLocal(supaList, currentLocal);
+        safeSet(STORAGE_KEYS.REGISTRATIONS, merged);
+        return merged;
       }
     }
 
-    // 2. Fall back to local Express backend if Supabase not configured
+    // 2. Fall back to local Express backend if Supabase not configured or unreachable
     const res = await fetch('/api/registrations', {
       headers: getAdminAuthHeaders(),
     });
     if (res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
-        safeSet(STORAGE_KEYS.REGISTRATIONS, json.data);
-        return json.data;
+        const sanitized = sanitizeRegistrations(json.data);
+        safeSet(STORAGE_KEYS.REGISTRATIONS, sanitized);
+        return sanitized;
       }
     }
   } catch (err) {
@@ -257,7 +337,7 @@ async function sendRegistrationToBackend(record) {
   let supaResult = null;
   let serverResult = null;
 
-  // 1. Parallel Real-Time Sync to Supabase Cloud Database
+  // 1. Sync to Supabase Cloud Database FIRST (prevents duplicate-row race with server-side sync)
   if (isSupabaseConfigured()) {
     try {
       supaResult = await saveRegistrationToSupabase(record, record.screenshot);
@@ -269,12 +349,18 @@ async function sendRegistrationToBackend(record) {
     }
   }
 
-  // 2. Dual-channel Redundant Sync to Backend Server (which also syncs to Supabase server-side)
+  // 2. Redundant Sync to Backend Server (passing uploaded Storage URL & skipping duplicate Supabase write when already synced)
   try {
+    const payloadForServer = {
+      ...record,
+      id: supaResult?.id || record.id,
+      screenshot: supaResult?.screenshot || record.screenshot,
+      skipSupabaseSync: Boolean(supaResult),
+    };
     const res = await fetch('/api/registrations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record),
+      body: JSON.stringify(payloadForServer),
     });
     if (res.ok) {
       const json = await res.json();
@@ -287,8 +373,29 @@ async function sendRegistrationToBackend(record) {
   return supaResult || serverResult || record;
 }
 
+function stopRealTimeSync() {
+  isRealtimeStarted = false;
+  if (supabaseUnsubscribe) {
+    try {
+      supabaseUnsubscribe();
+    } catch (e) {}
+    supabaseUnsubscribe = null;
+  }
+  if (sseConnection) {
+    try {
+      sseConnection.close();
+    } catch (e) {}
+    sseConnection = null;
+  }
+  if (pollingTimer) {
+    clearInterval(pollingTimer);
+    pollingTimer = null;
+  }
+}
+
 function startRealTimeSync() {
-  if (isRealtimeStarted || typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !isAdminAuthenticated()) return;
+  if (isRealtimeStarted) return;
   isRealtimeStarted = true;
 
   // 1. Initial backend sync
@@ -297,56 +404,53 @@ function startRealTimeSync() {
   // 2. Connect to Supabase Real-Time Broadcast if configured
   if (isSupabaseConfigured()) {
     try {
-      subscribeToSupabaseRegistrations(
+      supabaseUnsubscribe = subscribeToSupabaseRegistrations(
         (newRecord) => {
-          if (!newRecord) return;
+          if (!newRecord || isRecordDeleted(newRecord)) return;
           const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
           const cleanRoll = (newRecord.rollNo || '').trim().toUpperCase();
-          const exists = current.some((r) => 
+          const matchIdx = current.findIndex((r) => 
             (r.id && newRecord.id && r.id === newRecord.id) ||
             (cleanRoll && r.rollNo && r.rollNo.trim().toUpperCase() === cleanRoll) ||
             (r.ticketId && newRecord.ticketId && r.ticketId === newRecord.ticketId)
           );
-          if (!exists) {
-            safeSet(STORAGE_KEYS.REGISTRATIONS, [newRecord, ...current]);
+          if (matchIdx === -1) {
+            safeSet(STORAGE_KEYS.REGISTRATIONS, [mergeRecordWithLocal(newRecord, null), ...current]);
           } else {
-            const updated = current.map((r) => 
-              (r.id && newRecord.id && r.id === newRecord.id) ||
-              (cleanRoll && r.rollNo && r.rollNo.trim().toUpperCase() === cleanRoll) ||
-              (r.ticketId && newRecord.ticketId && r.ticketId === newRecord.ticketId)
-                ? { ...r, ...newRecord }
-                : r
-            );
+            const updated = [...current];
+            updated[matchIdx] = mergeRecordWithLocal(newRecord, current[matchIdx]);
             safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
           }
         },
         (updatedRecord) => {
-          if (!updatedRecord) return;
+          if (!updatedRecord || isRecordDeleted(updatedRecord)) return;
           const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
           const cleanRoll = (updatedRecord.rollNo || '').trim().toUpperCase();
-          const updated = current.map((r) => 
+          const matchIdx = current.findIndex((r) => 
             (r.id && updatedRecord.id && r.id === updatedRecord.id) ||
             (cleanRoll && r.rollNo && r.rollNo.trim().toUpperCase() === cleanRoll) ||
             (r.ticketId && updatedRecord.ticketId && r.ticketId === updatedRecord.ticketId)
-              ? { ...r, ...updatedRecord }
-              : r
           );
-          safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
+          if (matchIdx >= 0) {
+            const updated = [...current];
+            updated[matchIdx] = mergeRecordWithLocal(updatedRecord, current[matchIdx]);
+            safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
+          }
         },
-        (deletedTicketId) => {
-          if (!isValidIdentifier(deletedTicketId)) return;
+        (deletedIdentifier) => {
+          if (!isValidIdentifier(deletedIdentifier)) return;
           const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
-          const cleanDeleted = (deletedTicketId + '').trim().toUpperCase();
+          const cleanDeleted = String(deletedIdentifier).trim().toUpperCase();
           const updated = current.filter((r) => 
-            r.ticketId !== deletedTicketId && 
+            r.ticketId !== deletedIdentifier && 
             (r.rollNo || '').trim().toUpperCase() !== cleanDeleted && 
-            r.id !== deletedTicketId && 
-            r._id !== deletedTicketId
+            r.id !== deletedIdentifier && 
+            r._id !== deletedIdentifier
           );
           // Persist to DELETED_IDS so background fetches never resurrect it
           const oldDeleted = safeGet(STORAGE_KEYS.DELETED_IDS, []);
-          if (!oldDeleted.includes(deletedTicketId)) {
-            safeSet(STORAGE_KEYS.DELETED_IDS, [...oldDeleted, deletedTicketId]);
+          if (!oldDeleted.includes(deletedIdentifier)) {
+            safeSet(STORAGE_KEYS.DELETED_IDS, [...oldDeleted, deletedIdentifier]);
           }
           safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
         }
@@ -364,6 +468,7 @@ function startRealTimeSync() {
       sseConnection.addEventListener('new_registration', (e) => {
         try {
           const newRecord = JSON.parse(e.data);
+          if (!newRecord || isRecordDeleted(newRecord)) return;
           const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
           const exists = current.some((r) => r.ticketId === newRecord.ticketId || (newRecord.rollNo && r.rollNo === newRecord.rollNo));
           if (!exists) {
@@ -375,8 +480,9 @@ function startRealTimeSync() {
       sseConnection.addEventListener('update_registration', (e) => {
         try {
           const updatedRecord = JSON.parse(e.data);
+          if (!updatedRecord || isRecordDeleted(updatedRecord)) return;
           const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
-          const updated = current.map((r) => (r.ticketId === updatedRecord.ticketId ? updatedRecord : r));
+          const updated = current.map((r) => (r.ticketId === updatedRecord.ticketId ? { ...r, ...updatedRecord } : r));
           safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
         } catch (err) {}
       });
@@ -398,10 +504,12 @@ function startRealTimeSync() {
     console.warn('[ELIXORA Real-Time] SSE not supported, using periodic polling:', err);
   }
 
-  // 4. Fallback periodic sync every 8 seconds
-  setInterval(() => {
-    fetchRegistrationsFromBackend();
-  }, 8000);
+  // 4. Fallback periodic sync every 10 seconds
+  pollingTimer = setInterval(() => {
+    if (isAdminAuthenticated()) {
+      fetchRegistrationsFromBackend();
+    }
+  }, 10000);
 }
 
 export const adminStore = {
@@ -510,10 +618,21 @@ export const adminStore = {
     safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
     this.syncToOnlineSheet(record);
 
-    // Save to real-time backend database immediately!
+    // Save to real-time backend database immediately (Supabase Storage + DB first, then Express server)
     sendRegistrationToBackend(record).then((saved) => {
-      if (saved && saved.screenshot && saved.screenshot !== record.screenshot) {
-        this.updateRegistration(record.ticketId, { screenshot: saved.screenshot });
+      if (!saved) return;
+      const patch = {};
+      if (saved.id && saved.id !== record.id) patch.id = saved.id;
+      if (saved.screenshot && saved.screenshot !== record.screenshot) patch.screenshot = saved.screenshot;
+      if (Object.keys(patch).length > 0) {
+        // Patch local cache directly without firing a redundant second Supabase/server sync
+        const cur = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
+        const patched = cur.map((item) =>
+          (item.ticketId === record.ticketId || (cleanRoll && item.rollNo === cleanRoll))
+            ? { ...item, ...patch }
+            : item
+        );
+        safeSet(STORAGE_KEYS.REGISTRATIONS, patched);
       }
     }).catch((err) => {
       console.warn('[ELIXORA] Background registration sync notice:', err);
@@ -526,7 +645,7 @@ export const adminStore = {
     const list = this.getRegistrations();
     let updatedRecord = null;
     const updated = list.map((item) => {
-      if (item.ticketId === ticketId || (item.rollNo && item.rollNo === ticketId)) {
+      if (item.ticketId === ticketId || (item.rollNo && item.rollNo === ticketId) || (item.id && item.id === ticketId)) {
         updatedRecord = { ...item, ...updates };
         return updatedRecord;
       }
@@ -534,17 +653,33 @@ export const adminStore = {
     });
     safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
 
-    // Sync update to Supabase Cloud
+    // Sync update to Supabase Cloud (if configured), then Express backend skipping redundant cloud sync
     if (isSupabaseConfigured() && updatedRecord) {
-      saveRegistrationToSupabase(updatedRecord, updatedRecord.screenshot).catch(() => {});
-    }
+      const onlyStatusChange =
+        updates &&
+        Object.keys(updates).every((k) => ['status', 'rejectionReason', 'reviewedAt'].includes(k)) &&
+        updates.status;
 
-    // Sync update to backend
-    fetch(`/api/registrations/${ticketId}`, {
-      method: 'PUT',
-      headers: getAdminAuthHeaders(),
-      body: JSON.stringify(updates),
-    }).catch(() => {});
+      const supaPromise = onlyStatusChange
+        ? updateRegistrationStatusInSupabase(updatedRecord.id || updatedRecord.rollNo || ticketId, updates.status)
+        : saveRegistrationToSupabase(updatedRecord, updatedRecord.screenshot);
+
+      supaPromise
+        .catch(() => {})
+        .finally(() => {
+          fetch(`/api/registrations/${encodeURIComponent(ticketId)}`, {
+            method: 'PUT',
+            headers: getAdminAuthHeaders(),
+            body: JSON.stringify({ ...updates, skipSupabaseSync: true }),
+          }).catch(() => {});
+        });
+    } else if (updatedRecord) {
+      fetch(`/api/registrations/${encodeURIComponent(ticketId)}`, {
+        method: 'PUT',
+        headers: getAdminAuthHeaders(),
+        body: JSON.stringify(updates),
+      }).catch(() => {});
+    }
 
     return updatedRecord;
   },
@@ -553,19 +688,18 @@ export const adminStore = {
     safeSet(STORAGE_KEYS.REGISTRATIONS, []);
     safeSet(STORAGE_KEYS.DELETED_IDS, []);
     if (isSupabaseConfigured()) {
-      const client = supabaseAdmin || supabase;
-      if (client) {
-        try {
-          await client.from('registrations').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-        } catch (e) {
-          console.warn('[ELIXORA Supabase] Clear all warning:', e);
-        }
+      try {
+        await clearAllRegistrationsInSupabase();
+      } catch (e) {
+        console.warn('[ELIXORA Supabase] Clear all warning:', e);
       }
     }
-    fetch('/api/registrations', { 
-      method: 'DELETE',
-      headers: getAdminAuthHeaders(),
-    }).catch(() => {});
+    try {
+      await fetch('/api/registrations', { 
+        method: 'DELETE',
+        headers: getAdminAuthHeaders(),
+      });
+    } catch (e) {}
   },
 
   approveRegistration(ticketId) {
@@ -602,9 +736,21 @@ export const adminStore = {
     });
     safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
 
-    // Sync check-in to Supabase
-    if (result && isSupabaseConfigured()) {
-      updateAttendanceInSupabase(ticketId, result.checkedIn).catch(() => {});
+    // Sync check-in to Supabase & local backend
+    if (result) {
+      if (isSupabaseConfigured()) {
+        updateAttendanceInSupabase(result.id || result.rollNo || ticketId, result.checkedIn).catch(() => {});
+      }
+      fetch(`/api/registrations/${encodeURIComponent(ticketId)}`, {
+        method: 'PUT',
+        headers: getAdminAuthHeaders(),
+        body: JSON.stringify({
+          checkedIn: result.checkedIn,
+          checkedInAt: result.checkedInAt,
+          checkedInGate: result.checkedInGate,
+          skipSupabaseSync: true,
+        }),
+      }).catch(() => {});
     }
 
     return result;
@@ -884,6 +1030,7 @@ export const adminStore = {
           localStorage.setItem(STORAGE_KEYS.AUTH, 'AUTHORIZED_ADMIN');
           localStorage.setItem('elixora_admin_token', input);
         }
+        startRealTimeSync();
       } catch (e) {}
       return { success: true };
     }
@@ -924,6 +1071,7 @@ export const adminStore = {
 
   logout() {
     try {
+      stopRealTimeSync();
       sessionStorage.removeItem(STORAGE_KEYS.AUTH);
       sessionStorage.removeItem('elixora_admin_token');
       localStorage.removeItem(STORAGE_KEYS.AUTH);
@@ -1043,10 +1191,6 @@ export const adminStore = {
   },
 
   // 9. Reset and clear data
-  clearAllRegistrations() {
-    safeSet(STORAGE_KEYS.REGISTRATIONS, []);
-  },
-
   resetToDefaults() {
     safeSet(STORAGE_KEYS.REGISTRATIONS, []);
     safeSet(STORAGE_KEYS.ROSTER, DEFAULT_SENIOR_ROSTER);

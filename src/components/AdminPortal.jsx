@@ -38,7 +38,6 @@ import {
 } from 'lucide-react';
 import { adminStore } from '../utils/adminStore';
 import { soundController } from '../utils/audio';
-import { deleteRegistrationFromSupabase } from '../services/supabaseService';
 import { RealisticCalendar, RealisticClock, RealisticMapPin, RealisticCompass, RealisticNavigation } from './RealisticIcons';
 
 export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
@@ -320,8 +319,8 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
     }
     if (!target) return;
 
-    // 1. Immediately remove from local store & UI for instant reactivity
-    adminStore.deleteRegistration(target, null, rowIndex);
+    // 1. Immediately remove from local store, UI & Supabase in real time
+    const deletePromise = adminStore.deleteRegistration(target, null, rowIndex);
 
     // Refresh state directly from adminStore to guarantee 100% sync
     const remaining = adminStore.getRegistrations();
@@ -332,9 +331,8 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
     notifySuccess(`Registration "${displayName}" deleted.`);
     soundController.playClick?.();
 
-    // 2. Guarantee direct real-time deletion from Supabase
     try {
-      await deleteRegistrationFromSupabase(target);
+      await deletePromise;
     } catch (err) {
       console.warn('[ELIXORA Admin] Real-time Supabase delete note:', err);
     }

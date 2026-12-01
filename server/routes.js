@@ -339,11 +339,13 @@ async function syncToSupabaseDirect(record) {
       'BATCH': record.batch || (record.isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"),
       'is_senior': Boolean(record.isSenior),
       'ticket_price': Number(record.ticketPrice) || (record.isSenior ? 600 : 399),
-      'SCREENSHOT': record.screenshot || null,
     };
+    if (record.screenshot) {
+      row['SCREENSHOT'] = record.screenshot;
+    }
 
-    // Check existing registration by roll number
-    const checkRes = await fetch(`${supaUrl}/rest/v1/registrations?REGISTRATION=eq.${encodeURIComponent(cleanRoll)}&BRANCH=neq.DELETED&select=id`, {
+    // Check existing active registration by roll number (including NULL BRANCH)
+    const checkRes = await fetch(`${supaUrl}/rest/v1/registrations?REGISTRATION=eq.${encodeURIComponent(cleanRoll)}&or=(BRANCH.is.null,BRANCH.neq.DELETED)&select=id,SCREENSHOT&order=created_at.desc&limit=1`, {
       headers: {
         apikey: supaKey,
         Authorization: `Bearer ${supaKey}`,
@@ -354,7 +356,12 @@ async function syncToSupabaseDirect(record) {
       const existing = await checkRes.json();
       if (Array.isArray(existing) && existing.length > 0) {
         const targetId = existing[0].id;
-        await fetch(`${supaUrl}/rest/v1/registrations?id=eq.${encodeURIComponent(targetId)}`, {
+        // Preserve existing Storage URL instead of overwriting with raw base64
+        const existingPhoto = existing[0].SCREENSHOT;
+        if (existingPhoto && existingPhoto.startsWith('http') && row['SCREENSHOT'] && row['SCREENSHOT'].startsWith('data:')) {
+          row['SCREENSHOT'] = existingPhoto;
+        }
+        const patchRes = await fetch(`${supaUrl}/rest/v1/registrations?id=eq.${encodeURIComponent(targetId)}`, {
           method: 'PATCH',
           headers: {
             apikey: supaKey,
@@ -364,8 +371,14 @@ async function syncToSupabaseDirect(record) {
           },
           body: JSON.stringify({ ...row, updated_at: new Date().toISOString() }),
         });
-        console.log(`[ELIXORA Server] Successfully synced registration update to Supabase: ${cleanRoll}`);
-        return true;
+        if (patchRes.ok) {
+          console.log(`[ELIXORA Server] Successfully synced registration update to Supabase: ${cleanRoll}`);
+          return true;
+        } else {
+          const errText = await patchRes.text();
+          console.warn(`[ELIXORA Server] Supabase PATCH notice (${patchRes.status}):`, errText);
+          return false;
+        }
       }
     }
 
@@ -420,8 +433,9 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid UPI Transaction / UTR reference number' });
     }
 
+    const { skipSupabaseSync, ...restPayload } = payload;
     const sanitizedPayload = {
-      ...payload,
+      ...restPayload,
       fullName: cleanFullName,
       rollNo: cleanRollNo,
       utrNumber: cleanUtr,
@@ -430,10 +444,12 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
     };
 
     const savedRecord = addRegistration(sanitizedPayload);
-    // Real-time server-side synchronization to Supabase Cloud
-    syncToSupabaseDirect(savedRecord).catch((supaErr) => {
-      console.warn('[ELIXORA Server] Background Supabase sync notice:', supaErr.message);
-    });
+    // Real-time server-side synchronization to Supabase Cloud (only if client didn't already confirm sync)
+    if (!skipSupabaseSync) {
+      syncToSupabaseDirect(savedRecord).catch((supaErr) => {
+        console.warn('[ELIXORA Server] Background Supabase sync notice:', supaErr.message);
+      });
+    }
     console.log(`[ELIXORA API] Saved registration securely: ${savedRecord.fullName} (${savedRecord.rollNo}) [${savedRecord.ticketId}]`);
 
     res.status(201).json({
@@ -457,9 +473,9 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
 router.put('/registrations/:ticketId', requireAdminAuth, (req, res) => {
   try {
     const { ticketId } = req.params;
-    const updates = req.body;
+    const { skipSupabaseSync, ...updates } = req.body || {};
     const updated = updateRegistration(ticketId, updates);
-    if (updated) {
+    if (updated && !skipSupabaseSync) {
       syncToSupabaseDirect(updated).catch(() => {});
     }
 
