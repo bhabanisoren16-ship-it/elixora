@@ -288,7 +288,7 @@ function isAdminAuthenticated() {
   try {
     const auth = sessionStorage.getItem(STORAGE_KEYS.AUTH) || localStorage.getItem(STORAGE_KEYS.AUTH);
     const token = sessionStorage.getItem('elixora_admin_token') || localStorage.getItem('elixora_admin_token');
-    return Boolean(auth || token);
+    return Boolean(auth === 'AUTHORIZED_ADMIN' && token);
   } catch (e) {
     return false;
   }
@@ -304,26 +304,28 @@ async function fetchRegistrationsFromBackend() {
   try {
     const currentLocal = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
 
-    // 1. Prioritize Cloud Supabase if configured
+    // 1. Try direct Supabase read if anon SELECT is permitted, otherwise seamlessly use authenticated backend proxy
+    let cloudList = null;
     if (isSupabaseConfigured()) {
-      const supaList = await fetchRegistrationsFromSupabase();
-      if (Array.isArray(supaList)) {
-        const merged = mergeSupabaseWithLocal(supaList, currentLocal);
-        safeSet(STORAGE_KEYS.REGISTRATIONS, merged);
-        return merged;
-      }
+      cloudList = await fetchRegistrationsFromSupabase();
     }
 
-    // 2. Fall back to local Express backend if Supabase not configured or unreachable
+    if (Array.isArray(cloudList)) {
+      const merged = mergeSupabaseWithLocal(cloudList, currentLocal);
+      safeSet(STORAGE_KEYS.REGISTRATIONS, merged);
+      return merged;
+    }
+
+    // 2. Authenticated backend API (merges server DB + Supabase service_role reads)
     const res = await fetch('/api/registrations', {
       headers: getAdminAuthHeaders(),
     });
     if (res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
-        const sanitized = sanitizeRegistrations(json.data);
-        safeSet(STORAGE_KEYS.REGISTRATIONS, sanitized);
-        return sanitized;
+        const merged = mergeSupabaseWithLocal(json.data, currentLocal);
+        safeSet(STORAGE_KEYS.REGISTRATIONS, merged);
+        return merged;
       }
     }
   } catch (err) {
@@ -460,45 +462,55 @@ function startRealTimeSync() {
     }
   }
 
-  // 3. Connect to Server-Sent Events (SSE) for local dev server
+  // 3. Connect to authenticated Server-Sent Events (SSE) for local dev server
   try {
     if (typeof EventSource !== 'undefined') {
-      sseConnection = new EventSource('/api/events');
+      const adminToken =
+        sessionStorage.getItem('elixora_admin_token') ||
+        localStorage.getItem('elixora_admin_token') ||
+        '';
+      if (adminToken) {
+        sseConnection = new EventSource(`/api/events?adminKey=${encodeURIComponent(adminToken)}`);
+      } else {
+        sseConnection = null;
+      }
 
-      sseConnection.addEventListener('new_registration', (e) => {
-        try {
-          const newRecord = JSON.parse(e.data);
-          if (!newRecord || isRecordDeleted(newRecord)) return;
-          const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
-          const exists = current.some((r) => r.ticketId === newRecord.ticketId || (newRecord.rollNo && r.rollNo === newRecord.rollNo));
-          if (!exists) {
-            safeSet(STORAGE_KEYS.REGISTRATIONS, [newRecord, ...current]);
-          }
-        } catch (err) {}
-      });
+      if (sseConnection) {
+        sseConnection.addEventListener('new_registration', (e) => {
+          try {
+            const newRecord = JSON.parse(e.data);
+            if (!newRecord || isRecordDeleted(newRecord)) return;
+            const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
+            const exists = current.some((r) => r.ticketId === newRecord.ticketId || (newRecord.rollNo && r.rollNo === newRecord.rollNo));
+            if (!exists) {
+              safeSet(STORAGE_KEYS.REGISTRATIONS, [newRecord, ...current]);
+            }
+          } catch (err) {}
+        });
 
-      sseConnection.addEventListener('update_registration', (e) => {
-        try {
-          const updatedRecord = JSON.parse(e.data);
-          if (!updatedRecord || isRecordDeleted(updatedRecord)) return;
-          const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
-          const updated = current.map((r) => (r.ticketId === updatedRecord.ticketId ? { ...r, ...updatedRecord } : r));
-          safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
-        } catch (err) {}
-      });
+        sseConnection.addEventListener('update_registration', (e) => {
+          try {
+            const updatedRecord = JSON.parse(e.data);
+            if (!updatedRecord || isRecordDeleted(updatedRecord)) return;
+            const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
+            const updated = current.map((r) => (r.ticketId === updatedRecord.ticketId ? { ...r, ...updatedRecord } : r));
+            safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
+          } catch (err) {}
+        });
 
-      sseConnection.addEventListener('delete_registration', (e) => {
-        try {
-          const { ticketId } = JSON.parse(e.data);
-          const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
-          const updated = current.filter((r) => r.ticketId !== ticketId);
-          safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
-        } catch (err) {}
-      });
+        sseConnection.addEventListener('delete_registration', (e) => {
+          try {
+            const { ticketId } = JSON.parse(e.data);
+            const current = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
+            const updated = current.filter((r) => r.ticketId !== ticketId);
+            safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
+          } catch (err) {}
+        });
 
-      sseConnection.onerror = () => {
-        // SSE auto-reconnects natively; polling ensures reliable backup
-      };
+        sseConnection.onerror = () => {
+          // SSE auto-reconnects natively; polling ensures reliable backup
+        };
+      }
     }
   } catch (err) {
     console.warn('[ELIXORA Real-Time] SSE not supported, using periodic polling:', err);
@@ -642,6 +654,10 @@ export const adminStore = {
   },
 
   updateRegistration(ticketId, updates) {
+    if (!isAdminAuthenticated()) {
+      console.warn('[ELIXORA Security] Blocked unauthenticated updateRegistration attempt.');
+      return null;
+    }
     const list = this.getRegistrations();
     let updatedRecord = null;
     const updated = list.map((item) => {
@@ -685,6 +701,10 @@ export const adminStore = {
   },
 
   async clearAllRegistrations() {
+    if (!isAdminAuthenticated()) {
+      console.warn('[ELIXORA Security] Blocked unauthenticated clearAllRegistrations attempt.');
+      return false;
+    }
     safeSet(STORAGE_KEYS.REGISTRATIONS, []);
     safeSet(STORAGE_KEYS.DELETED_IDS, []);
     if (isSupabaseConfigured()) {
@@ -719,6 +739,10 @@ export const adminStore = {
   },
 
   toggleCheckIn(ticketId, gate = 'Gate 2 (Aurora North Arch)') {
+    if (!isAdminAuthenticated()) {
+      console.warn('[ELIXORA Security] Blocked unauthenticated toggleCheckIn attempt.');
+      return null;
+    }
     const list = this.getRegistrations();
     let result = null;
     const updated = list.map((item) => {
@@ -757,6 +781,10 @@ export const adminStore = {
   },
 
   async deleteRegistration(targetOrTicketId, rollNo = null, explicitIndex = -1) {
+    if (!isAdminAuthenticated()) {
+      console.warn('[ELIXORA Security] Blocked unauthenticated deleteRegistration attempt.');
+      return false;
+    }
     const list = this.getRegistrations();
     let targetIndex = -1;
 
@@ -901,6 +929,7 @@ export const adminStore = {
   },
 
   addSeniorToRoster(rollNo, seniorData) {
+    if (!isAdminAuthenticated()) return;
     const roster = this.getSeniorRoster();
     const cleanRoll = rollNo.trim().toUpperCase();
     const updated = {
@@ -915,6 +944,7 @@ export const adminStore = {
   },
 
   updateSeniorInRoster(oldRoll, newRoll, seniorData) {
+    if (!isAdminAuthenticated()) return;
     const roster = this.getSeniorRoster();
     const cleanOld = (oldRoll + '').trim().toUpperCase();
     const cleanNew = (newRoll + '').trim().toUpperCase();
@@ -931,6 +961,7 @@ export const adminStore = {
   },
 
   deleteSeniorFromRoster(rollNo) {
+    if (!isAdminAuthenticated()) return;
     const roster = this.getSeniorRoster();
     const cleanRoll = (rollNo + '').trim().toUpperCase();
     const updated = { ...roster };
@@ -953,6 +984,7 @@ export const adminStore = {
   },
 
   saveSettings(newSettings) {
+    if (!isAdminAuthenticated()) return this.getSettings();
     const current = this.getSettings();
     const updated = { ...current, ...newSettings };
     safeSet(STORAGE_KEYS.SETTINGS, updated);
@@ -1132,18 +1164,27 @@ export const adminStore = {
   },
 
   async syncAllToSupabase() {
+    if (!isAdminAuthenticated()) return 0;
     const list = this.getRegistrations();
     const result = await syncAllRegistrationsToSupabase(list);
     return result.synced || 0;
   },
 
-  // 8. Excel & CSV Export (Exact requested columns)
+  // 8. Excel & CSV Export (Exact requested columns with Formula Injection Defense)
   exportToCSV() {
+    if (!isAdminAuthenticated()) return;
     const list = this.getRegistrations();
     if (list.length === 0) {
       alert('No registrations available to export.');
       return;
     }
+
+    const safeCsvCell = (val) => {
+      if (val === null || val === undefined) return '""';
+      const str = String(val);
+      const safe = /^[=\+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
 
     const headers = [
       'Payment Time / Date',
@@ -1162,19 +1203,19 @@ export const adminStore = {
     ];
 
     const rows = list.map((item) => [
-      `"${item.issuedAt || item.createdAt || 'N/A'}"`,
-      `"${(item.fullName || '').replace(/"/g, '""')}"`,
-      `"${item.rollNo || ''}"`,
-      item.isSenior ? 'Senior VIP' : 'VIP Fresher',
+      safeCsvCell(item.issuedAt || item.createdAt || 'N/A'),
+      safeCsvCell(item.fullName || ''),
+      safeCsvCell(item.rollNo || ''),
+      safeCsvCell(item.isSenior ? 'Senior VIP' : 'VIP Fresher'),
       item.ticketPrice || (item.isSenior ? 600 : 399),
-      `"${item.phone || ''}"`,
-      item.diet || 'Veg',
-      `"${item.utrNumber || ''}"`,
-      item.ticketId || '',
-      item.status || 'VERIFIED',
-      item.checkedIn ? 'YES' : 'NO',
-      item.checkedInAt || 'N/A',
-      `"${(item.seniorQuote || '').replace(/"/g, '""')}"`
+      safeCsvCell(item.phone || ''),
+      safeCsvCell(item.diet || 'Veg'),
+      safeCsvCell(item.utrNumber || ''),
+      safeCsvCell(item.ticketId || ''),
+      safeCsvCell(item.status || 'VERIFIED'),
+      safeCsvCell(item.checkedIn ? 'YES' : 'NO'),
+      safeCsvCell(item.checkedInAt || 'N/A'),
+      safeCsvCell(item.seniorQuote || '')
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
@@ -1192,6 +1233,7 @@ export const adminStore = {
 
   // 9. Reset and clear data
   resetToDefaults() {
+    if (!isAdminAuthenticated()) return;
     safeSet(STORAGE_KEYS.REGISTRATIONS, []);
     safeSet(STORAGE_KEYS.ROSTER, DEFAULT_SENIOR_ROSTER);
     safeSet(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS);

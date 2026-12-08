@@ -218,7 +218,7 @@ CREATE TRIGGER trg_sync_registration_columns
   FOR EACH ROW
   EXECUTE FUNCTION public.sync_registration_columns();
 
--- 8. Performance Indexes
+-- 8. Performance & Security Uniqueness Indexes
 CREATE INDEX IF NOT EXISTS idx_reg_student_name ON public.registrations("STUDENT NAME");
 CREATE INDEX IF NOT EXISTS idx_reg_roll_no ON public.registrations("ROLL NO");
 CREATE INDEX IF NOT EXISTS idx_reg_ticket_id ON public.registrations("TICKET ID");
@@ -230,39 +230,119 @@ CREATE INDEX IF NOT EXISTS idx_reg_registered_at ON public.registrations(registe
 CREATE INDEX IF NOT EXISTS idx_reg_legacy_roll ON public.registrations("REGISTRATION");
 CREATE INDEX IF NOT EXISTS idx_reg_created ON public.registrations(created_at DESC);
 
--- 9. Row Level Security (RLS) Policies
+-- Prevent concurrent UTR replay hijacking and duplicate active roll numbers at the DB level
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reg_unique_active_utr
+  ON public.registrations (upper("UTR NO."))
+  WHERE ("BRANCH" IS NULL OR "BRANCH" != 'DELETED') AND "UTR NO." IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reg_unique_active_roll
+  ON public.registrations (upper("REGISTRATION"))
+  WHERE ("BRANCH" IS NULL OR "BRANCH" != 'DELETED') AND "REGISTRATION" IS NOT NULL;
+
+-- 8b. Database-Level Anti-XSS & Price Integrity Validation Trigger
+CREATE OR REPLACE FUNCTION public.validate_registration_security()
+RETURNS TRIGGER AS $$
+BEGIN
+  -- Reject HTML/Script tags or dangerous URIs
+  IF COALESCE(NEW."FULL NAME", '') ~* '<[^>]*>'
+     OR COALESCE(NEW."STUDENT NAME", '') ~* '<[^>]*>'
+     OR COALESCE(NEW.senior_quote, '') ~* '<[^>]*>' THEN
+    RAISE EXCEPTION 'Security Violation: HTML/script markup is not permitted in registration fields';
+  END IF;
+
+  IF COALESCE(NEW."SCREENSHOT", '') ~* '^(javascript:|vbscript:|data:text/html|data:image/svg\+xml)' THEN
+    RAISE EXCEPTION 'Security Violation: Unsupported or unsafe screenshot URI scheme';
+  END IF;
+
+  -- Enforce canonical ticket pricing floor
+  IF COALESCE(NEW.is_senior, false) = true AND COALESCE(NEW.ticket_price, 0) < 600 THEN
+    NEW.ticket_price := 600;
+  ELSIF COALESCE(NEW.is_senior, false) = false AND COALESCE(NEW.ticket_price, 0) < 399 THEN
+    NEW.ticket_price := 399;
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_validate_registration_security ON public.registrations;
+CREATE TRIGGER trg_validate_registration_security
+  BEFORE INSERT OR UPDATE ON public.registrations
+  FOR EACH ROW
+  EXECUTE FUNCTION public.validate_registration_security();
+
+-- 8c. Safe Zero-PII RPC for public UTR uniqueness verification
+CREATE OR REPLACE FUNCTION public.check_utr_available(p_utr TEXT, p_roll TEXT DEFAULT '')
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean_utr TEXT := upper(regexp_replace(coalesce(p_utr, ''), '[^a-zA-Z0-9]', '', 'g'));
+  v_clean_roll TEXT := upper(regexp_replace(coalesce(p_roll, ''), '[^a-zA-Z0-9]', '', 'g'));
+  v_existing_roll TEXT;
+BEGIN
+  IF char_length(v_clean_utr) < 6 THEN
+    RETURN true;
+  END IF;
+
+  SELECT upper(coalesce("REGISTRATION", "ROLL NO", ''))
+  INTO v_existing_roll
+  FROM public.registrations
+  WHERE upper(coalesce("UTR NO.", '')) = v_clean_utr
+    AND ("BRANCH" IS NULL OR "BRANCH" != 'DELETED')
+  LIMIT 1;
+
+  IF v_existing_roll IS NULL THEN
+    RETURN true;
+  END IF;
+
+  RETURN (v_clean_roll != '' AND v_existing_roll = v_clean_roll);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_utr_available(TEXT, TEXT) TO anon, authenticated;
+
+-- 9. Hardened Row Level Security (RLS) Policies
 ALTER TABLE public.registrations ENABLE ROW LEVEL SECURITY;
 
+-- Public registration submission ONLY (strictly validated; cannot insert DELETED rows or XSS)
 DROP POLICY IF EXISTS "Allow public registration insert" ON public.registrations;
 CREATE POLICY "Allow public registration insert"
   ON public.registrations
   FOR INSERT
   TO anon, authenticated
   WITH CHECK (
-    char_length(trim(COALESCE("STUDENT NAME", student_name, "FULL NAME", ''))) >= 2 AND
-    char_length(trim(COALESCE("ROLL NO", roll_no, "REGISTRATION", ''))) >= 4
+    ("BRANCH" IS NULL OR "BRANCH" != 'DELETED') AND
+    char_length(trim(COALESCE("STUDENT NAME", student_name, "FULL NAME", ''))) BETWEEN 2 AND 80 AND
+    char_length(trim(COALESCE("ROLL NO", roll_no, "REGISTRATION", ''))) BETWEEN 4 AND 20 AND
+    char_length(trim(COALESCE("UTR NO.", ''))) BETWEEN 6 AND 30 AND
+    COALESCE(ticket_price, 399) >= 399 AND
+    COALESCE("FULL NAME", '') !~* '<[^>]*>'
   );
 
+-- Restrict full-table SELECT, UPDATE, and DELETE strictly to backend service_role!
+-- Ensure SUPABASE_SERVICE_ROLE_KEY is configured in server/.env or Vercel Environment Variables.
 DROP POLICY IF EXISTS "Allow public read on registrations" ON public.registrations;
-CREATE POLICY "Allow public read on registrations"
+DROP POLICY IF EXISTS "Allow service_role read on registrations" ON public.registrations;
+CREATE POLICY "Allow service_role read on registrations"
   ON public.registrations
   FOR SELECT
-  TO anon, authenticated
-  USING ("BRANCH" IS NULL OR "BRANCH" != 'DELETED');
+  TO service_role
+  USING (true);
 
 DROP POLICY IF EXISTS "Allow public update on registrations" ON public.registrations;
-CREATE POLICY "Allow public update on registrations"
+DROP POLICY IF EXISTS "Allow service_role update on registrations" ON public.registrations;
+CREATE POLICY "Allow service_role update on registrations"
   ON public.registrations
   FOR UPDATE
-  TO anon, authenticated
+  TO service_role
   USING (true)
-  WITH CHECK (
-    char_length(trim(COALESCE("ROLL NO", roll_no, "REGISTRATION", ''))) >= 4
-  );
+  WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Allow public delete on registrations" ON public.registrations;
 DROP POLICY IF EXISTS "Allow service_role delete on registrations" ON public.registrations;
-
 CREATE POLICY "Allow service_role delete on registrations"
   ON public.registrations
   FOR DELETE
@@ -272,7 +352,7 @@ CREATE POLICY "Allow service_role delete on registrations"
 -- 10. Realtime Publication
 ALTER PUBLICATION supabase_realtime ADD TABLE public.registrations;
 
--- 11. Receipts Storage Bucket Configuration
+-- 11. Receipts Storage Bucket Configuration (Hardened: Anti-Enumeration & Anti-Overwrite)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
   'receipts', 
@@ -290,11 +370,19 @@ CREATE POLICY "Allow public upload of receipts"
   ON storage.objects
   FOR INSERT
   TO anon, authenticated
-  WITH CHECK (bucket_id = 'receipts');
+  WITH CHECK (
+    bucket_id = 'receipts' AND
+    name !~ '\.\.' AND
+    lower(storage.extension(name)) IN ('jpg', 'jpeg', 'png', 'webp')
+  );
 
+-- Remove public SELECT on storage.objects to prevent listing/enumerating all receipt filenames!
+-- Public bucket direct URLs (/storage/v1/object/public/receipts/<uuid>.jpg) remain accessible with unguessable UUIDs.
 DROP POLICY IF EXISTS "Allow public viewing of receipts" ON storage.objects;
-CREATE POLICY "Allow public viewing of receipts"
+DROP POLICY IF EXISTS "Allow service_role manage receipts" ON storage.objects;
+CREATE POLICY "Allow service_role manage receipts"
   ON storage.objects
-  FOR SELECT
-  TO anon, authenticated
-  USING (bucket_id = 'receipts');
+  FOR ALL
+  TO service_role
+  USING (bucket_id = 'receipts')
+  WITH CHECK (bucket_id = 'receipts');

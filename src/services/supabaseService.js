@@ -5,6 +5,89 @@ import { supabase, supabaseAdmin, isSupabaseConfigured } from '../lib/supabase.j
 const knownMissingColumns = new Set();
 let knownExistingColumns = null;
 
+function isClientAdminSession() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const auth =
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('elixora_admin_auth_v3')) ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem('elixora_admin_auth_v3'));
+    const token =
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('elixora_admin_token')) ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem('elixora_admin_token'));
+    return Boolean(auth === 'AUTHORIZED_ADMIN' && token);
+  } catch (e) {
+    return false;
+  }
+}
+
+function sanitizePlainText(val, maxLen = 200) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeImageSource(val) {
+  if (!val || typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  // Allow HTTPS URLs or local backend receipt path
+  if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) return trimmed;
+  if (/^\/api\/receipts\/[a-zA-Z0-9._-]+$/.test(trimmed)) return trimmed;
+  // Allow ONLY raster image data URLs (strictly block SVG/HTML/JS XSS data URLs)
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+function generateSecureId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+async function verifyImageMagicBytes(blob) {
+  try {
+    if (!blob || blob.size < 12) return false;
+    const headerBuf = await blob.slice(0, 12).arrayBuffer();
+    const bytes = new Uint8Array(headerBuf);
+    // JPEG: FF D8 FF
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
+    const isPng =
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a;
+    // WEBP: RIFF....WEBP
+    const isWebp =
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50;
+
+    return isJpeg || isPng || isWebp;
+  } catch (e) {
+    return false;
+  }
+}
+
 function recordExistingColumnsFromRow(row) {
   if (row && typeof row === 'object') {
     const keys = Object.keys(row);
@@ -71,7 +154,7 @@ function dataURItoBlob(dataURI) {
 }
 
 /**
- * Maps database schema row to frontend camelCase registration object
+ * Maps database schema row to frontend camelCase registration object (with XSS sanitization)
  */
 export function mapRowToRegistration(row) {
   if (!row) return null;
@@ -84,21 +167,23 @@ export function mapRowToRegistration(row) {
     return null;
   }
 
-  const roll = (
+  const roll = sanitizePlainText(
     row['ROLL NO'] ||
     row.roll_no ||
     row['REGISTRATION'] ||
     row.registration ||
-    ''
-  ).trim().toUpperCase();
+    '',
+    20
+  ).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 
-  const fullName = (
+  const fullName = sanitizePlainText(
     row['STUDENT NAME'] ||
     row.student_name ||
     row['FULL NAME'] ||
     row.full_name ||
-    ''
-  ).trim();
+    '',
+    80
+  );
 
   // Ignore empty ghost entries
   if (!roll && !fullName) {
@@ -112,31 +197,35 @@ export function mapRowToRegistration(row) {
     (row['BATCH'] && String(row['BATCH']).toLowerCase().includes('senior'))
   );
 
-  const category =
+  const category = sanitizePlainText(
     row['CATEGORY'] ||
     row.category ||
-    (isSenior ? 'SENIOR VIP' : 'FRESHER');
+    (isSenior ? 'SENIOR VIP' : 'FRESHER'),
+    30
+  );
 
-  const ticketId =
+  const ticketId = sanitizePlainText(
     row['TICKET ID'] ||
     row.ticket_id ||
-    `ELX-${isSenior ? 'SR' : '26'}-${roll ? roll.slice(-4) : (row.id ? String(row.id).slice(0, 4).toUpperCase() : 'PASS')}`;
+    `ELX-${isSenior ? 'SR' : '26'}-${roll ? roll.slice(-4) : (row.id ? String(row.id).slice(0, 4).toUpperCase() : 'PASS')}`,
+    30
+  );
 
-  const photo =
+  const photo = sanitizeImageSource(
     row['PHOTO'] ||
     row.photo ||
     row['SCREENSHOT'] ||
     row.screenshot ||
     row.screenshot_url ||
-    null;
+    null
+  );
 
   const hasStatusCol = 'STATUS' in row || 'status' in row;
-  const status = row['STATUS'] || row.status || 'VERIFIED';
+  const rawStatus = sanitizePlainText(row['STATUS'] || row.status || 'VERIFIED', 20).toUpperCase();
+  const status = ['VERIFIED', 'PENDING', 'REJECTED'].includes(rawStatus) ? rawStatus : 'VERIFIED';
 
   const regDate =
-    row['REGISTRATION DATE'] ||
-    row['DATE'] ||
-    row.registration_date ||
+    sanitizePlainText(row['REGISTRATION DATE'] || row['DATE'] || row.registration_date || '', 40) ||
     (row.created_at
       ? new Date(row.created_at).toLocaleDateString('en-IN', {
           day: 'numeric',
@@ -146,9 +235,7 @@ export function mapRowToRegistration(row) {
       : null);
 
   const regTime =
-    row['REGISTRATION TIME'] ||
-    row['TIME'] ||
-    row.registration_time ||
+    sanitizePlainText(row['REGISTRATION TIME'] || row['TIME'] || row.registration_time || '', 30) ||
     (row.created_at
       ? new Date(row.created_at).toLocaleTimeString('en-IN', {
           hour: '2-digit',
@@ -158,16 +245,12 @@ export function mapRowToRegistration(row) {
       : null);
 
   const regDateTime =
-    row['REGISTRATION DATE & TIME'] ||
+    sanitizePlainText(row['REGISTRATION DATE & TIME'] || '', 60) ||
     (regDate && regTime ? `${regDate}, ${regTime}` : null);
 
   const hasFoodCol = 'FOOD' in row || 'food' in row || 'DIET' in row || 'diet' in row;
-  const food =
-    row['FOOD'] ||
-    row.food ||
-    row['DIET'] ||
-    row.diet ||
-    'Veg';
+  const rawFood = sanitizePlainText(row['FOOD'] || row.food || row['DIET'] || row.diet || 'Veg', 20);
+  const food = rawFood === 'Non-Veg' ? 'Non-Veg' : 'Veg';
 
   const hasAttendanceCol = 'attendance_marked' in row || 'checked_in' in row;
   const checkedIn = Boolean(row.attendance_marked || row.checked_in);
@@ -183,12 +266,12 @@ export function mapRowToRegistration(row) {
     food,
     diet: food,
     _hasRemoteFood: hasFoodCol,
-    phone: row['MOBILE NO.'] || row.phone || '',
-    utrNumber: row['UTR NO.'] || row.utr_number || '',
-    branch: row['BRANCH'] || row.branch || 'Biotechnology',
-    batch: row['BATCH'] || row.batch || (isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"),
+    phone: sanitizePlainText(row['MOBILE NO.'] || row.phone || '', 15).replace(/[^0-9+]/g, ''),
+    utrNumber: sanitizePlainText(row['UTR NO.'] || row.utr_number || '', 40).replace(/[^a-zA-Z0-9_-]/g, ''),
+    branch: sanitizePlainText(row['BRANCH'] || row.branch || 'Biotechnology', 50),
+    batch: sanitizePlainText(row['BATCH'] || row.batch || (isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"), 50),
     role: isSenior ? 'Senior VIP Pass' : 'VIP Fresher Access',
-    seniorQuote: row.senior_quote || '',
+    seniorQuote: sanitizePlainText(row.senior_quote || '', 300),
     _hasRemoteQuote: 'senior_quote' in row,
     isSenior,
     ticketPrice: Number(row.ticket_price) || (isSenior ? 600 : 399),
@@ -218,42 +301,57 @@ export function mapRowToRegistration(row) {
 }
 
 /**
- * Maps frontend registration object to the Supabase table column schema
+ * Maps frontend registration object to the Supabase table column schema with strict sanitization & price integrity
  */
-export function mapRegistrationToRow(reg, screenshotUrl = null) {
-  const cleanRoll = (
+export function mapRegistrationToRow(reg, screenshotUrl = null, options = {}) {
+  const isAdmin = Boolean(options.isAdmin);
+  const cleanRoll = sanitizePlainText(
     reg.rollNo ||
     reg['ROLL NO'] ||
     reg.roll_no ||
     reg.REGISTRATION ||
-    ''
-  ).replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase();
+    '',
+    20
+  ).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 
-  const utr = (
+  const utr = sanitizePlainText(
     reg.utrNumber ||
     reg['UTR NO.'] ||
     reg.utr_number ||
-    ''
-  ).replace(/[^a-zA-Z0-9]/g, '').trim();
+    '',
+    30
+  ).replace(/[^a-zA-Z0-9]/g, '');
 
-  const fullName = (
+  const fullName = sanitizePlainText(
     reg.fullName ||
     reg['STUDENT NAME'] ||
     reg.student_name ||
     reg['FULL NAME'] ||
-    'VIP Attendee'
-  ).trim();
+    'VIP Attendee',
+    80
+  ) || 'VIP Attendee';
 
   const isSenior = Boolean(reg.isSenior);
-  const category = reg.category || reg['CATEGORY'] || (isSenior ? 'SENIOR VIP' : 'FRESHER');
-  const ticketId = reg.ticketId || reg['TICKET ID'] || reg.ticket_id || `ELX-${isSenior ? 'SR' : '26'}-${cleanRoll ? cleanRoll.slice(-4) : 'PASS'}`;
-  const photo = screenshotUrl || reg.photo || reg['PHOTO'] || reg.screenshot || reg['SCREENSHOT'] || reg.screenshotUrl || null;
-  const status = reg.status || reg['STATUS'] || 'VERIFIED';
-  const food = reg.food || reg.diet || reg['FOOD'] || reg['DIET'] || 'Veg';
+  const canonicalPrice = isSenior ? 600 : 399;
+  const ticketPrice = isAdmin && Number(reg.ticketPrice) > 0 ? Number(reg.ticketPrice) : canonicalPrice;
+
+  const category = sanitizePlainText(reg.category || reg['CATEGORY'] || (isSenior ? 'SENIOR VIP' : 'FRESHER'), 30);
+  const ticketId = sanitizePlainText(
+    reg.ticketId || reg['TICKET ID'] || reg.ticket_id || `ELX-${isSenior ? 'SR' : '26'}-${cleanRoll ? cleanRoll.slice(-4) : 'PASS'}`,
+    30
+  );
+  const photo = sanitizeImageSource(screenshotUrl || reg.photo || reg['PHOTO'] || reg.screenshot || reg['SCREENSHOT'] || reg.screenshotUrl || null);
+  const rawStatus = sanitizePlainText(reg.status || reg['STATUS'] || 'VERIFIED', 20).toUpperCase();
+  const status = isAdmin && ['VERIFIED', 'PENDING', 'REJECTED'].includes(rawStatus) ? rawStatus : 'VERIFIED';
+  const food = (reg.food || reg.diet || reg['FOOD'] || reg['DIET']) === 'Non-Veg' ? 'Non-Veg' : 'Veg';
+  const cleanPhone = sanitizePlainText(reg.phone || reg['MOBILE NO.'] || '', 15).replace(/[^0-9]/g, '').slice(0, 10) || null;
+  const cleanBranch = sanitizePlainText(reg.branch || reg['BRANCH'] || 'Biotechnology', 50) || 'Biotechnology';
+  const cleanBatch = sanitizePlainText(reg.batch || reg['BATCH'] || (isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"), 50);
+  const cleanQuote = sanitizePlainText(reg.seniorQuote || '', 300) || null;
 
   const now = new Date();
   const regDate =
-    reg.registrationDate ||
+    sanitizePlainText(reg.registrationDate || '', 40) ||
     now.toLocaleDateString('en-IN', {
       day: 'numeric',
       month: 'short',
@@ -261,14 +359,14 @@ export function mapRegistrationToRow(reg, screenshotUrl = null) {
     });
 
   const regTime =
-    reg.registrationTime ||
+    sanitizePlainText(reg.registrationTime || '', 30) ||
     now.toLocaleTimeString('en-IN', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,
     });
 
-  const regDateTime = reg.issuedAt || `${regDate}, ${regTime}`;
+  const regDateTime = sanitizePlainText(reg.issuedAt || '', 60) || `${regDate}, ${regTime}`;
 
   return {
     // Extended schema columns (automatically stripped if not present on remote table)
@@ -292,19 +390,19 @@ export function mapRegistrationToRow(reg, screenshotUrl = null) {
     registration_date: now.toISOString().split('T')[0],
     registration_time: regTime,
     registered_at: reg.createdAt || now.toISOString(),
-    senior_quote: reg.seniorQuote || null,
+    senior_quote: cleanQuote,
     attendance_marked: Boolean(reg.checkedIn || reg.attendanceMarked),
     attendance_marked_at: reg.checkedInAt || reg.attendanceMarkedAt || null,
 
     // Core base schema columns (guaranteed present)
     'FULL NAME': fullName,
     'REGISTRATION': cleanRoll || ('REG_' + Date.now()),
-    'MOBILE NO.': reg.phone || reg['MOBILE NO.'] || null,
+    'MOBILE NO.': cleanPhone,
     'UTR NO.': utr || ('UTR_MANUAL_' + (ticketId || Date.now())),
-    'BRANCH': reg.branch || reg['BRANCH'] || 'Biotechnology',
-    'BATCH': reg.batch || reg['BATCH'] || (isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"),
+    'BRANCH': cleanBranch === 'DELETED' && !isAdmin ? 'Biotechnology' : cleanBranch,
+    'BATCH': cleanBatch,
     is_senior: isSenior,
-    ticket_price: Number(reg.ticketPrice) || (isSenior ? 600 : 399),
+    ticket_price: ticketPrice,
     'SCREENSHOT': photo,
   };
 }
@@ -344,16 +442,16 @@ async function executeWithSchemaFallback(rawPayload, queryFn) {
 }
 
 /**
- * Upload payment screenshot receipt to Supabase Storage
+ * Upload payment screenshot receipt to Supabase Storage with Magic-Byte verification & unguessable UUID path
  */
 export async function uploadReceipt(fileOrDataUrl, ticketOrRoll) {
   if (!isSupabaseConfigured() || (!supabase && !supabaseAdmin) || !fileOrDataUrl) {
-    return typeof fileOrDataUrl === 'string' ? fileOrDataUrl : null;
+    return typeof fileOrDataUrl === 'string' ? sanitizeImageSource(fileOrDataUrl) : null;
   }
 
-  // Already a remote URL -> skip re-upload
+  // Already a validated remote URL -> skip re-upload
   if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('http')) {
-    return fileOrDataUrl;
+    return sanitizeImageSource(fileOrDataUrl);
   }
 
   const client = supabaseAdmin || supabase;
@@ -364,11 +462,16 @@ export async function uploadReceipt(fileOrDataUrl, ticketOrRoll) {
 
     if (fileOrDataUrl instanceof File || fileOrDataUrl instanceof Blob) {
       blob = fileOrDataUrl;
-      contentType = fileOrDataUrl.type || 'image/jpeg';
+      contentType = (fileOrDataUrl.type || 'image/jpeg').toLowerCase();
       ext = fileOrDataUrl.name ? fileOrDataUrl.name.split('.').pop().toLowerCase() : 'jpg';
     } else if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
-      blob = dataURItoBlob(fileOrDataUrl);
-      const mimeMatch = fileOrDataUrl.match(/^data:([^;]+);/);
+      const safeDataUrl = sanitizeImageSource(fileOrDataUrl);
+      if (!safeDataUrl) {
+        console.warn('[ELIXORA Security] Blocked unsupported/unsafe receipt image data URI.');
+        return null;
+      }
+      blob = dataURItoBlob(safeDataUrl);
+      const mimeMatch = safeDataUrl.match(/^data:([^;]+);/);
       if (mimeMatch && mimeMatch[1]) {
         contentType = mimeMatch[1].toLowerCase();
         ext = (contentType.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
@@ -376,7 +479,7 @@ export async function uploadReceipt(fileOrDataUrl, ticketOrRoll) {
     }
 
     if (!blob) {
-      return typeof fileOrDataUrl === 'string' ? fileOrDataUrl : null;
+      return null;
     }
 
     // Normalize MIME & extension to match Supabase Storage bucket policy
@@ -386,39 +489,48 @@ export async function uploadReceipt(fileOrDataUrl, ticketOrRoll) {
       ext = 'jpg';
     }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
-      contentType = 'image/jpeg';
+      console.warn('[ELIXORA Security] Rejected invalid receipt MIME type:', contentType);
+      return null;
+    }
+
+    // Security: Verify actual binary magic bytes (blocks spoofed HTML/JS/SVG files renamed to .jpg)
+    const validBinaryHeader = await verifyImageMagicBytes(blob);
+    if (!validBinaryHeader) {
+      console.warn('[ELIXORA Security] Rejected receipt upload with invalid image binary signature.');
+      return null;
     }
 
     // Enforce bucket 5MB limit cleanly before network call
     if (blob.size > 5 * 1024 * 1024) {
       console.warn('[ELIXORA Supabase] Receipt image exceeds 5MB Storage bucket limit.');
-      return typeof fileOrDataUrl === 'string' ? fileOrDataUrl : null;
+      return typeof fileOrDataUrl === 'string' ? sanitizeImageSource(fileOrDataUrl) : null;
     }
 
-    const safePrefix = String(ticketOrRoll || 'ticket').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30);
-    const fileName = `${safePrefix}_${Date.now()}.${ext}`;
+    // Cryptographically random non-enumerable filename + upsert: false (prevents overwriting existing receipts)
+    const safePrefix = String(ticketOrRoll || 'pass').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 20);
+    const fileName = `${safePrefix}_${generateSecureId()}.${ext}`;
 
     const { error: uploadError } = await client.storage
       .from('receipts')
       .upload(fileName, blob, {
         contentType,
         cacheControl: '3600',
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) {
       console.warn('[ELIXORA Supabase] Storage notice:', uploadError.message);
-      return typeof fileOrDataUrl === 'string' ? fileOrDataUrl : null;
+      return typeof fileOrDataUrl === 'string' ? sanitizeImageSource(fileOrDataUrl) : null;
     }
 
     const { data: urlData } = client.storage
       .from('receipts')
       .getPublicUrl(fileName);
 
-    return urlData?.publicUrl || (typeof fileOrDataUrl === 'string' ? fileOrDataUrl : null);
+    return sanitizeImageSource(urlData?.publicUrl) || (typeof fileOrDataUrl === 'string' ? sanitizeImageSource(fileOrDataUrl) : null);
   } catch (err) {
     console.error('[ELIXORA Supabase] Error during receipt upload:', err);
-    return typeof fileOrDataUrl === 'string' ? fileOrDataUrl : null;
+    return typeof fileOrDataUrl === 'string' ? sanitizeImageSource(fileOrDataUrl) : null;
   }
 }
 
@@ -434,7 +546,6 @@ async function findActiveRowId(client, identifier) {
   const cleanRoll = strId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   if (!cleanRoll) return null;
 
-  // Try by REGISTRATION (core column)
   const { data: byReg } = await client
     .from('registrations')
     .select('id')
@@ -445,7 +556,6 @@ async function findActiveRowId(client, identifier) {
 
   if (byReg && byReg.length > 0) return byReg[0].id;
 
-  // Optional TICKET ID lookup if column exists
   if (hasSupabaseColumn('TICKET ID')) {
     const { data: byTicket, error } = await client
       .from('registrations')
@@ -466,6 +576,55 @@ async function findActiveRowId(client, identifier) {
 }
 
 /**
+ * Check if UTR is available without exposing any student PII (uses RPC or backend endpoint if anon SELECT is disabled)
+ */
+export async function checkUtrAvailability(utrNumber, rollNo = '') {
+  const cleanUtr = sanitizePlainText(utrNumber || '', 30).replace(/[^a-zA-Z0-9]/g, '');
+  const cleanRoll = sanitizePlainText(rollNo || '', 20).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  if (!cleanUtr || cleanUtr.length < 6) return true;
+
+  try {
+    // 1. Try secure backend check endpoint first
+    if (typeof fetch !== 'undefined' && typeof window !== 'undefined') {
+      const res = await fetch('/api/registrations/check-utr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ utrNumber: cleanUtr, rollNo: cleanRoll }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (typeof json.available === 'boolean') return json.available;
+      }
+    }
+  } catch (e) {}
+
+  if (!isSupabaseConfigured() || !supabase) return true;
+  try {
+    // 2. Try SECURITY DEFINER RPC (works even when anon SELECT is locked down!)
+    const { data: rpcAvailable, error: rpcErr } = await supabase.rpc('check_utr_available', {
+      p_utr: cleanUtr,
+      p_roll: cleanRoll,
+    });
+    if (!rpcErr && typeof rpcAvailable === 'boolean') {
+      return rpcAvailable;
+    }
+
+    // 3. Fallback query when anon SELECT is enabled
+    const { data: rows, error } = await supabase
+      .from('registrations')
+      .select('REGISTRATION')
+      .filter('"UTR NO."', 'eq', cleanUtr)
+      .or('BRANCH.is.null,BRANCH.neq.DELETED')
+      .limit(1);
+
+    if (!error && Array.isArray(rows) && rows.length > 0) {
+      return rows[0].REGISTRATION === cleanRoll;
+    }
+  } catch (e) {}
+  return true;
+}
+
+/**
  * Automatically save attendee registration to Supabase database in real time
  */
 export async function saveRegistrationToSupabase(registration, fileOrDataUrl = null) {
@@ -474,9 +633,11 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
   }
 
   const client = supabaseAdmin || supabase;
+  const isAdmin = isClientAdminSession();
+
   try {
     // 1. Upload receipt to Storage if base64 dataUrl is provided
-    let publicReceiptUrl = registration.screenshot;
+    let publicReceiptUrl = sanitizeImageSource(registration.screenshot);
     if (fileOrDataUrl && typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
       const uploadedUrl = await uploadReceipt(fileOrDataUrl, registration.rollNo || registration.ticketId);
       if (uploadedUrl) publicReceiptUrl = uploadedUrl;
@@ -499,22 +660,15 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
     }
 
     // 3. Security: Check for UTR Replay / Hijacking across active registrations
-    const { data: existingUtrRows } = await client
-      .from('registrations')
-      .select('id, REGISTRATION')
-      .filter('"UTR NO."', 'eq', cleanUtr)
-      .or('BRANCH.is.null,BRANCH.neq.DELETED')
-      .limit(1);
-
-    const existingWithUtr = existingUtrRows?.[0] || null;
-    if (existingWithUtr && existingWithUtr.REGISTRATION && existingWithUtr.REGISTRATION !== cleanRoll) {
+    const utrAvailable = await checkUtrAvailability(cleanUtr, cleanRoll);
+    if (!utrAvailable) {
       console.error('[ELIXORA Security] Duplicate UTR detected for different roll number:', cleanUtr);
       throw new Error('This UPI Reference / UTR Number has already been registered with another student pass.');
     }
 
-    const row = mapRegistrationToRow(registration, publicReceiptUrl);
+    const row = mapRegistrationToRow(registration, publicReceiptUrl, { isAdmin });
 
-    // 4. Find existing record by UUID or roll number to allow re-issues/updates without creating duplicate rows
+    // 4. Find existing record only when authenticated admin or explicit UUID (anon RLS may restrict SELECT/UPDATE)
     let existingId = (registration.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(registration.id)))
       ? registration.id
       : null;
@@ -534,7 +688,7 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
 
     // 5. Save with smart column filtering & fallback
     let resultData = null;
-    if (existingId) {
+    if (existingId && isAdmin) {
       resultData = await executeWithSchemaFallback(
         { ...row, updated_at: new Date().toISOString() },
         (payload) =>
@@ -545,7 +699,31 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
             .select()
             .limit(1)
       );
-      // If update matched 0 rows (e.g. stale UUID), insert cleanly
+      if (!resultData) {
+        resultData = await executeWithSchemaFallback(row, (payload) =>
+          client
+            .from('registrations')
+            .insert([payload])
+            .select()
+            .limit(1)
+        );
+      }
+    } else if (existingId) {
+      // Try updating own recent row if RLS permits, otherwise insert cleanly
+      try {
+        resultData = await executeWithSchemaFallback(
+          { ...row, updated_at: new Date().toISOString() },
+          (payload) =>
+            client
+              .from('registrations')
+              .update(payload)
+              .eq('id', existingId)
+              .select()
+              .limit(1)
+        );
+      } catch (rlsUpdateErr) {
+        resultData = null;
+      }
       if (!resultData) {
         resultData = await executeWithSchemaFallback(row, (payload) =>
           client
@@ -556,17 +734,37 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
         );
       }
     } else {
-      resultData = await executeWithSchemaFallback(row, (payload) =>
-        client
-          .from('registrations')
-          .insert([payload])
-          .select()
-          .limit(1)
-      );
+      // Note: When anon SELECT RLS is restricted, insert() with .select() returns 401/42501; handle returning minimal cleanly!
+      try {
+        resultData = await executeWithSchemaFallback(row, (payload) =>
+          client
+            .from('registrations')
+            .insert([payload])
+            .select()
+            .limit(1)
+        );
+      } catch (selectPolicyErr) {
+        const msg = String(selectPolicyErr?.message || '');
+        if (selectPolicyErr?.code === '42501' || msg.includes('row-level security')) {
+          await executeWithSchemaFallback(row, (payload) =>
+            client.from('registrations').insert([payload])
+          );
+          return mapRowToRegistration({
+            ...row,
+            id: registration.id || null,
+            created_at: new Date().toISOString(),
+          });
+        }
+        throw selectPolicyErr;
+      }
     }
 
     if (!resultData) {
-      throw new Error('Supabase did not return saved registration data.');
+      return mapRowToRegistration({
+        ...row,
+        id: registration.id || null,
+        created_at: new Date().toISOString(),
+      });
     }
 
     console.info('[ELIXORA Supabase] Successfully synced to Supabase Cloud in real time:', registration.fullName, cleanRoll);
@@ -578,9 +776,12 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
 }
 
 /**
- * Batch sync all registrations to Supabase database
+ * Batch sync all registrations to Supabase database (Admin Only)
  */
 export async function syncAllRegistrationsToSupabase(list = []) {
+  if (!isClientAdminSession()) {
+    return { success: false, synced: 0, error: 'Unauthorized: Admin authentication required' };
+  }
   if (!isSupabaseConfigured() || (!supabase && !supabaseAdmin)) {
     return { success: false, synced: 0, error: 'Supabase is not configured' };
   }
@@ -598,9 +799,12 @@ export async function syncAllRegistrationsToSupabase(list = []) {
 }
 
 /**
- * Fetch all active registrations from Supabase
+ * Fetch all active registrations from Supabase (Admin Only)
  */
 export async function fetchRegistrationsFromSupabase() {
+  if (!isClientAdminSession()) {
+    return null;
+  }
   if (!isSupabaseConfigured() || (!supabase && !supabaseAdmin)) {
     return null;
   }
@@ -614,7 +818,10 @@ export async function fetchRegistrationsFromSupabase() {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('[ELIXORA Supabase] Fetch error:', error.message);
+      // Expected if anon SELECT RLS is hardened and backend service_role handles reads
+      if (error.code !== '42501') {
+        console.warn('[ELIXORA Supabase] Direct fetch notice:', error.message);
+      }
       return null;
     }
 
@@ -630,9 +837,12 @@ export async function fetchRegistrationsFromSupabase() {
 }
 
 /**
- * Update registration verification status
+ * Update registration verification status (Admin Only)
  */
 export async function updateRegistrationStatusInSupabase(ticketOrRoll, status) {
+  if (!isClientAdminSession()) {
+    return null;
+  }
   if (!isSupabaseConfigured() || !supabase || !ticketOrRoll) {
     return null;
   }
@@ -641,10 +851,14 @@ export async function updateRegistrationStatusInSupabase(ticketOrRoll, status) {
     const targetId = await findActiveRowId(supabase, ticketOrRoll);
     if (!targetId) return null;
 
+    const cleanStatus = ['VERIFIED', 'PENDING', 'REJECTED'].includes(String(status).toUpperCase())
+      ? String(status).toUpperCase()
+      : 'VERIFIED';
+
     const updated = await executeWithSchemaFallback(
       {
-        STATUS: status,
-        status,
+        STATUS: cleanStatus,
+        status: cleanStatus,
         updated_at: new Date().toISOString(),
       },
       (payload) =>
@@ -664,9 +878,12 @@ export async function updateRegistrationStatusInSupabase(ticketOrRoll, status) {
 }
 
 /**
- * Toggle attendance marked status
+ * Toggle attendance marked status (Admin Only)
  */
 export async function updateAttendanceInSupabase(ticketOrRoll, attendanceMarked) {
+  if (!isClientAdminSession()) {
+    return null;
+  }
   if (!isSupabaseConfigured() || !supabase || !ticketOrRoll) {
     return null;
   }
@@ -698,9 +915,12 @@ export async function updateAttendanceInSupabase(ticketOrRoll, attendanceMarked)
 }
 
 /**
- * Delete registration from Supabase (Hard Delete with verified RLS Soft-Delete Fallback)
+ * Delete registration from Supabase (Admin Only - Hard Delete with RLS Soft-Delete Fallback)
  */
 export async function deleteRegistrationFromSupabase(identifierOrTarget) {
+  if (!isClientAdminSession()) {
+    return false;
+  }
   if (!isSupabaseConfigured() || (!supabase && !supabaseAdmin) || !identifierOrTarget) {
     return false;
   }
@@ -727,7 +947,6 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
 
     let hardDeleted = false;
 
-    // 1. Attempt hard delete by primary key UUID in Supabase
     if (targetId) {
       const { data, error } = await client.from('registrations').delete().eq('id', targetId).select('id');
       if (!error && data && data.length > 0) {
@@ -736,7 +955,6 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
       }
     }
 
-    // 2. Attempt hard delete by REGISTRATION
     if (cleanRoll) {
       const { data, error } = await client.from('registrations').delete().eq('REGISTRATION', cleanRoll).select('id');
       if (!error && data && data.length > 0) {
@@ -745,7 +963,6 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
       }
     }
 
-    // 3. Soft-delete fallback if RLS prevented hard delete (also clears any duplicate rows for same roll/UTR)
     if (!hardDeleted) {
       const softDeletePayload = {
         BRANCH: 'DELETED',
@@ -781,18 +998,19 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
 }
 
 /**
- * Clear all registrations from Supabase (Hard Delete with RLS Soft-Delete Fallback)
+ * Clear all registrations from Supabase (Admin Only - Hard Delete with RLS Soft-Delete Fallback)
  */
 export async function clearAllRegistrationsInSupabase() {
+  if (!isClientAdminSession()) {
+    return false;
+  }
   if (!isSupabaseConfigured() || (!supabase && !supabaseAdmin)) {
     return false;
   }
   const client = supabaseAdmin || supabase;
   try {
-    // 1. Attempt hard delete (works with service_role)
     await client.from('registrations').delete().neq('id', '00000000-0000-0000-0000-000000000000');
 
-    // 2. Soft-delete all remaining active rows if RLS blocked hard delete
     const { error: softErr } = await client
       .from('registrations')
       .update({
@@ -814,14 +1032,13 @@ export async function clearAllRegistrationsInSupabase() {
 }
 
 /**
- * Subscribe to real-time changes on the registrations table
+ * Subscribe to real-time changes on the registrations table (Admin Only)
  */
 export function subscribeToSupabaseRegistrations(onInsert, onUpdate, onDelete) {
-  if (!isSupabaseConfigured() || !supabase) {
+  if (!isClientAdminSession() || !isSupabaseConfigured() || !supabase) {
     return () => {};
   }
 
-  // Remove existing channels with same topic to avoid duplicate channel conflicts
   try {
     const existingChannels = supabase.getChannels?.() || [];
     for (const ch of existingChannels) {
@@ -839,7 +1056,7 @@ export function subscribeToSupabaseRegistrations(onInsert, onUpdate, onDelete) {
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'registrations' },
       (payload) => {
-        if (isDisposed) return;
+        if (isDisposed || !isClientAdminSession()) return;
         const item = mapRowToRegistration(payload.new);
         if (item && onInsert) onInsert(item);
       }
@@ -848,7 +1065,7 @@ export function subscribeToSupabaseRegistrations(onInsert, onUpdate, onDelete) {
       'postgres_changes',
       { event: 'UPDATE', schema: 'public', table: 'registrations' },
       (payload) => {
-        if (isDisposed) return;
+        if (isDisposed || !isClientAdminSession()) return;
         const item = mapRowToRegistration(payload.new);
         if (item && onUpdate) {
           onUpdate(item);
@@ -863,7 +1080,7 @@ export function subscribeToSupabaseRegistrations(onInsert, onUpdate, onDelete) {
       'postgres_changes',
       { event: 'DELETE', schema: 'public', table: 'registrations' },
       (payload) => {
-        if (isDisposed) return;
+        if (isDisposed || !isClientAdminSession()) return;
         const id = payload.old?.id;
         const roll = payload.old?.REGISTRATION;
         if (onDelete && (id || roll)) onDelete(id || roll);

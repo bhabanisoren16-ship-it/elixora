@@ -118,6 +118,26 @@ function timingSafeCheck(userKey, validKey) {
   return crypto.timingSafeEqual(userBuf, validBuf);
 }
 
+function getConfiguredAdminKeys() {
+  return [
+    process.env.ADMIN_SECRET_KEY,
+    process.env.ADMIN_PIN,
+    process.env.BACKUP_PIN,
+    'ELIXORA2026',
+    'ADMIN@ELX26',
+  ].filter(Boolean);
+}
+
+function isRequestAdminAuthorized(req) {
+  const providedKey =
+    req.headers['x-admin-key'] ||
+    (req.headers['authorization'] ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : null) ||
+    req.query?.adminKey;
+  const cleanInput = (providedKey || '').trim();
+  if (!cleanInput) return false;
+  return getConfiguredAdminKeys().some((k) => timingSafeCheck(cleanInput, k.trim()));
+}
+
 /**
  * Admin Authentication Middleware with Timing-Safe Verification & Brute-Force Lockout
  */
@@ -139,23 +159,7 @@ export function requireAdminAuth(req, res, next) {
     }
   }
 
-  const providedKey = 
-    req.headers['x-admin-key'] || 
-    (req.headers['authorization'] ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : null) || 
-    req.query.adminKey;
-
-  const validKeys = [
-    process.env.ADMIN_SECRET_KEY,
-    process.env.ADMIN_PIN,
-    process.env.BACKUP_PIN,
-    'ELIXORA2026',
-    'ADMIN@ELX26',
-  ].filter(Boolean);
-
-  const cleanInput = (providedKey || '').trim();
-  const isMatch = cleanInput.length > 0 && validKeys.some((k) => timingSafeCheck(cleanInput, k.trim()));
-
-  if (!isMatch) {
+  if (!isRequestAdminAuthorized(req)) {
     const currentFails = failRecord ? failRecord.count + 1 : 1;
     adminAuthFailures.set(clientIp, {
       count: currentFails,
@@ -266,18 +270,83 @@ router.post('/seniors/verify', ticketLookupLimiter, (req, res) => {
 });
 
 /**
- * Get all registrations (Protected: Admin Only)
+ * Get all registrations (Protected: Admin Only - Merges Supabase Cloud & local DB)
  */
-router.get('/registrations', requireAdminAuth, (req, res) => {
+router.get('/registrations', requireAdminAuth, async (req, res) => {
   try {
-    const list = getRegistrations();
+    const localList = getRegistrations();
+    const cloudList = await fetchRegistrationsFromSupabaseServer();
+
+    if (Array.isArray(cloudList)) {
+      const merged = [...cloudList];
+      for (const localItem of localList) {
+        const cleanRoll = (localItem.rollNo || '').trim().toUpperCase();
+        const matchIdx = merged.findIndex(
+          (c) =>
+            (c.id && localItem.id && c.id === localItem.id) ||
+            (cleanRoll && c.rollNo && c.rollNo.trim().toUpperCase() === cleanRoll) ||
+            (c.ticketId && localItem.ticketId && c.ticketId === localItem.ticketId)
+        );
+        if (matchIdx === -1) {
+          merged.push(localItem);
+        } else {
+          merged[matchIdx] = {
+            ...localItem,
+            ...merged[matchIdx],
+            ticketId: localItem.ticketId || merged[matchIdx].ticketId,
+            status: localItem.status || merged[matchIdx].status,
+            checkedIn: Boolean(localItem.checkedIn || merged[matchIdx].checkedIn),
+            checkedInAt: localItem.checkedInAt || merged[matchIdx].checkedInAt || null,
+            diet: localItem.diet || merged[matchIdx].diet || 'Veg',
+            seniorQuote: localItem.seniorQuote || merged[matchIdx].seniorQuote || '',
+            email: localItem.email || merged[matchIdx].email || '',
+            screenshot: merged[matchIdx].screenshot || localItem.screenshot || null,
+          };
+        }
+      }
+      return res.json({
+        success: true,
+        count: merged.length,
+        data: merged,
+      });
+    }
+
     res.json({
       success: true,
-      count: list.length,
-      data: list,
+      count: localList.length,
+      data: localList,
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * Public UTR Availability Check (Rate Limited, returns boolean ONLY - zero student PII exposed)
+ */
+router.post('/registrations/check-utr', ticketLookupLimiter, async (req, res) => {
+  try {
+    const cleanUtr = String(req.body?.utrNumber || '').replace(/[^a-zA-Z0-9]/g, '').trim();
+    const cleanRoll = String(req.body?.rollNo || '').replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase();
+    if (!cleanUtr || cleanUtr.length < 6) {
+      return res.json({ success: true, available: true });
+    }
+
+    const localList = getRegistrations();
+    const localDup = localList.some(
+      (r) =>
+        r.utrNumber &&
+        r.utrNumber.toLowerCase() === cleanUtr.toLowerCase() &&
+        (!cleanRoll || (r.rollNo || '').toUpperCase() !== cleanRoll)
+    );
+    if (localDup) {
+      return res.json({ success: true, available: false });
+    }
+
+    const cloudAvailable = await checkUtrInSupabaseServer(cleanUtr, cleanRoll);
+    return res.json({ success: true, available: cloudAvailable });
+  } catch (err) {
+    res.json({ success: true, available: true });
   }
 });
 
@@ -318,30 +387,260 @@ router.get('/registrations/:ticketId', ticketLookupLimiter, (req, res) => {
 // =========================================================================
 // REAL-TIME SERVER-SIDE SUPABASE CLOUD SYNCHRONIZATION
 // =========================================================================
+// REAL-TIME SERVER-SIDE SUPABASE CLOUD SYNCHRONIZATION & SECURITY PROXY
+// =========================================================================
+function getSupabaseServerConfig() {
+  const supaUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://wpipjvudqumqwltrtrct.supabase.co';
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
+  const anonKey =
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndwaXBqdnVkcXVtcXdsdHJ0cmN0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0NzI4NTgsImV4cCI6MjEwODA0ODg1OH0.4MoZiaJIdXfMm48FTWawQ2T7m0UNri0WB4dPNILBZbM';
+  return {
+    supaUrl,
+    serviceKey,
+    supaKey: serviceKey || anonKey,
+    hasServiceRole: Boolean(serviceKey),
+  };
+}
+
+function sanitizeServerText(val, maxLen = 200) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeServerImage(val) {
+  if (!val || typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) return trimmed;
+  if (/^\/api\/receipts\/[a-zA-Z0-9._-]+$/.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
+  return null;
+}
+
+function mapSupabaseServerRow(row) {
+  if (!row) return null;
+  if (
+    row['BRANCH'] === 'DELETED' ||
+    (row['FULL NAME'] && String(row['FULL NAME']).includes('[DELETED]')) ||
+    (row['STUDENT NAME'] && String(row['STUDENT NAME']).includes('[DELETED]'))
+  ) {
+    return null;
+  }
+  const roll = sanitizeServerText(row['ROLL NO'] || row.roll_no || row['REGISTRATION'] || row.registration || '', 20)
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
+  const fullName = sanitizeServerText(row['STUDENT NAME'] || row.student_name || row['FULL NAME'] || row.full_name || '', 80);
+  if (!roll && !fullName) return null;
+
+  const isSenior = Boolean(
+    row.is_senior ||
+    (row['CATEGORY'] && String(row['CATEGORY']).toUpperCase().includes('SENIOR')) ||
+    (row['BATCH'] && String(row['BATCH']).toLowerCase().includes('senior'))
+  );
+  const ticketId = sanitizeServerText(
+    row['TICKET ID'] || row.ticket_id || `ELX-${isSenior ? 'SR' : '26'}-${roll ? roll.slice(-4) : String(row.id || 'PASS').slice(0, 4).toUpperCase()}`,
+    30
+  );
+  const food = (row['FOOD'] || row.food || row['DIET'] || row.diet) === 'Non-Veg' ? 'Non-Veg' : 'Veg';
+  const rawStatus = sanitizeServerText(row['STATUS'] || row.status || 'VERIFIED', 20).toUpperCase();
+  const status = ['VERIFIED', 'PENDING', 'REJECTED'].includes(rawStatus) ? rawStatus : 'VERIFIED';
+
+  return {
+    id: row.id,
+    _id: row.id || (roll ? `reg_roll_${roll}` : `reg_${ticketId}`),
+    ticketId,
+    fullName,
+    rollNo: roll,
+    phone: sanitizeServerText(row['MOBILE NO.'] || row.phone || '', 15).replace(/[^0-9+]/g, ''),
+    utrNumber: sanitizeServerText(row['UTR NO.'] || row.utr_number || '', 40),
+    branch: sanitizeServerText(row['BRANCH'] || row.branch || 'Biotechnology', 50),
+    batch: sanitizeServerText(row['BATCH'] || row.batch || (isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"), 50),
+    role: isSenior ? 'Senior VIP Pass' : 'VIP Fresher Access',
+    isSenior,
+    ticketPrice: Number(row.ticket_price) || (isSenior ? 600 : 399),
+    screenshot: sanitizeServerImage(row['PHOTO'] || row.photo || row['SCREENSHOT'] || row.screenshot || null),
+    status,
+    diet: food,
+    food,
+    seniorQuote: sanitizeServerText(row.senior_quote || '', 300),
+    checkedIn: Boolean(row.attendance_marked || row.checked_in),
+    checkedInAt: row.attendance_marked_at || row.checked_in_at || null,
+    issuedAt:
+      row['REGISTRATION DATE & TIME'] ||
+      (row.created_at
+        ? new Date(row.created_at).toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : new Date().toLocaleDateString('en-IN')),
+    createdAt: row.registered_at || row.created_at || new Date().toISOString(),
+    updatedAt: row.updated_at || row.created_at || null,
+  };
+}
+
+async function fetchRegistrationsFromSupabaseServer() {
+  try {
+    const { supaUrl, supaKey } = getSupabaseServerConfig();
+    if (!supaUrl || !supaKey) return null;
+    const res = await fetch(
+      `${supaUrl}/rest/v1/registrations?or=(BRANCH.is.null,BRANCH.neq.DELETED)&select=*&order=created_at.desc`,
+      {
+        headers: {
+          apikey: supaKey,
+          Authorization: `Bearer ${supaKey}`,
+        },
+      }
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return null;
+    return rows.map(mapSupabaseServerRow).filter(Boolean);
+  } catch (err) {
+    return null;
+  }
+}
+
+async function checkUtrInSupabaseServer(cleanUtr, cleanRoll = '') {
+  try {
+    const { supaUrl, supaKey } = getSupabaseServerConfig();
+    if (!supaUrl || !supaKey || !cleanUtr) return true;
+    const res = await fetch(
+      `${supaUrl}/rest/v1/registrations?UTR%20NO.=eq.${encodeURIComponent(cleanUtr)}&or=(BRANCH.is.null,BRANCH.neq.DELETED)&select=REGISTRATION&limit=1`,
+      {
+        headers: {
+          apikey: supaKey,
+          Authorization: `Bearer ${supaKey}`,
+        },
+      }
+    );
+    if (!res.ok) return true;
+    const rows = await res.json();
+    if (Array.isArray(rows) && rows.length > 0) {
+      return Boolean(cleanRoll && rows[0].REGISTRATION === cleanRoll);
+    }
+    return true;
+  } catch (err) {
+    return true;
+  }
+}
+
+async function deleteRegistrationInSupabaseServer(targetIdOrRoll, existingRecord = null) {
+  try {
+    const { supaUrl, supaKey, hasServiceRole } = getSupabaseServerConfig();
+    if (!supaUrl || !supaKey) return false;
+
+    const cleanRoll = existingRecord?.rollNo
+      ? String(existingRecord.rollNo).trim().toUpperCase()
+      : (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetIdOrRoll)
+        ? null
+        : String(targetIdOrRoll || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase());
+
+    const uuid = existingRecord?.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existingRecord.id)
+      ? existingRecord.id
+      : (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetIdOrRoll) ? targetIdOrRoll : null);
+
+    const queryParam = uuid
+      ? `id=eq.${encodeURIComponent(uuid)}`
+      : (cleanRoll ? `REGISTRATION=eq.${encodeURIComponent(cleanRoll)}` : null);
+    if (!queryParam) return false;
+
+    if (hasServiceRole) {
+      const delRes = await fetch(`${supaUrl}/rest/v1/registrations?${queryParam}`, {
+        method: 'DELETE',
+        headers: {
+          apikey: supaKey,
+          Authorization: `Bearer ${supaKey}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (delRes.ok) return true;
+    }
+
+    // Soft-delete fallback
+    const patchRes = await fetch(`${supaUrl}/rest/v1/registrations?${queryParam}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: supaKey,
+        Authorization: `Bearer ${supaKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        BRANCH: 'DELETED',
+        'FULL NAME': '[DELETED]',
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    return patchRes.ok;
+  } catch (err) {
+    return false;
+  }
+}
+
+async function clearRegistrationsInSupabaseServer() {
+  try {
+    const { supaUrl, supaKey, hasServiceRole } = getSupabaseServerConfig();
+    if (!supaUrl || !supaKey) return false;
+    if (hasServiceRole) {
+      const delRes = await fetch(`${supaUrl}/rest/v1/registrations?id=neq.00000000-0000-0000-0000-000000000000`, {
+        method: 'DELETE',
+        headers: {
+          apikey: supaKey,
+          Authorization: `Bearer ${supaKey}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (delRes.ok) return true;
+    }
+    const patchRes = await fetch(`${supaUrl}/rest/v1/registrations?or=(BRANCH.is.null,BRANCH.neq.DELETED)`, {
+      method: 'PATCH',
+      headers: {
+        apikey: supaKey,
+        Authorization: `Bearer ${supaKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        BRANCH: 'DELETED',
+        'FULL NAME': '[DELETED]',
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    return patchRes.ok;
+  } catch (err) {
+    return false;
+  }
+}
+
 async function syncToSupabaseDirect(record) {
   try {
-    const supaUrl = process.env.VITE_SUPABASE_URL || 'https://wpipjvudqumqwltrtrct.supabase.co';
-    const supaKey = process.env.SUPABASE_SERVICE_ROLE_KEY || 
-                    process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || 
-                    process.env.VITE_SUPABASE_ANON_KEY || 
-                    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndwaXBqdnVkcXVtcXdsdHJ0cmN0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0NzI4NTgsImV4cCI6MjEwODA0ODg1OH0.4MoZiaJIdXfMm48FTWawQ2T7m0UNri0WB4dPNILBZbM';
+    const { supaUrl, supaKey } = getSupabaseServerConfig();
     if (!supaUrl || !supaKey || !record) return false;
 
-    const cleanRoll = (record.rollNo || '').trim().toUpperCase();
+    const cleanRoll = sanitizeServerText(record.rollNo || '', 20).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (!cleanRoll) return false;
 
+    const isSenior = Boolean(record.isSenior);
     const row = {
-      'FULL NAME': record.fullName || 'VIP Attendee',
+      'FULL NAME': sanitizeServerText(record.fullName || 'VIP Attendee', 80) || 'VIP Attendee',
       'REGISTRATION': cleanRoll,
-      'MOBILE NO.': record.phone || null,
-      'UTR NO.': record.utrNumber || null,
-      'BRANCH': record.branch || 'Biotechnology',
-      'BATCH': record.batch || (record.isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"),
-      'is_senior': Boolean(record.isSenior),
-      'ticket_price': Number(record.ticketPrice) || (record.isSenior ? 600 : 399),
+      'MOBILE NO.': sanitizeServerText(record.phone || '', 15).replace(/[^0-9]/g, '').slice(0, 10) || null,
+      'UTR NO.': sanitizeServerText(record.utrNumber || '', 30).replace(/[^a-zA-Z0-9]/g, '') || null,
+      'BRANCH': sanitizeServerText(record.branch || 'Biotechnology', 50) || 'Biotechnology',
+      'BATCH': sanitizeServerText(record.batch || (isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"), 50),
+      'is_senior': isSenior,
+      'ticket_price': Number(record.ticketPrice) || (isSenior ? 600 : 399),
     };
-    if (record.screenshot) {
-      row['SCREENSHOT'] = record.screenshot;
+    const safeScreenshot = sanitizeServerImage(record.screenshot);
+    if (safeScreenshot) {
+      row['SCREENSHOT'] = safeScreenshot;
     }
 
     // Check existing active registration by roll number (including NULL BRANCH)
@@ -417,11 +716,13 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
       });
     }
 
+    const isCallerAdmin = isRequestAdminAuthorized(req);
+
     // Strict Input Sanitation
-    const cleanFullName = String(payload.fullName).replace(/<[^>]*>/g, '').trim().slice(0, 80);
-    const cleanRollNo = String(payload.rollNo).replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase().slice(0, 20);
-    const cleanUtr = String(payload.utrNumber).replace(/[^a-zA-Z0-9]/g, '').trim().slice(0, 30);
-    const cleanPhone = String(payload.phone || '').replace(/[^0-9]/g, '').trim().slice(0, 10);
+    const cleanFullName = sanitizeServerText(payload.fullName, 80);
+    const cleanRollNo = sanitizeServerText(payload.rollNo, 20).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const cleanUtr = sanitizeServerText(payload.utrNumber, 30).replace(/[^a-zA-Z0-9]/g, '');
+    const cleanPhone = sanitizeServerText(payload.phone || '', 15).replace(/[^0-9]/g, '').slice(0, 10);
 
     if (cleanFullName.length < 2) {
       return res.status(400).json({ success: false, error: 'Invalid student name provided' });
@@ -433,14 +734,42 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid UPI Transaction / UTR reference number' });
     }
 
+    // Security: Prevent forged Senior VIP passes & enforce canonical pricing for non-admin requests
+    let requestedSenior = Boolean(payload.isSenior);
+    if (requestedSenior && !isCallerAdmin && !SENIOR_ROSTER[cleanRollNo]) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access Denied: Senior VIP passes require an authorized senior registration number.',
+      });
+    }
+    const canonicalPrice = requestedSenior ? 600 : 399;
+    const enforcedPrice = isCallerAdmin && Number(payload.ticketPrice) > 0 ? Number(payload.ticketPrice) : canonicalPrice;
+
+    // Security: Enforce UTR replay protection against Supabase cloud if client didn't just upload
     const { skipSupabaseSync, ...restPayload } = payload;
+    if (!skipSupabaseSync) {
+      const utrAvailable = await checkUtrInSupabaseServer(cleanUtr, cleanRollNo);
+      if (!utrAvailable) {
+        return res.status(409).json({
+          success: false,
+          error: 'This UPI Transaction / UTR number has already been registered with another student.',
+        });
+      }
+    }
+
+    const safeScreenshot = sanitizeServerImage(payload.screenshot);
+
     const sanitizedPayload = {
       ...restPayload,
       fullName: cleanFullName,
       rollNo: cleanRollNo,
       utrNumber: cleanUtr,
       phone: cleanPhone,
-      seniorQuote: payload.seniorQuote ? String(payload.seniorQuote).replace(/<[^>]*>/g, '').trim().slice(0, 300) : '',
+      isSenior: requestedSenior,
+      ticketPrice: enforcedPrice,
+      status: isCallerAdmin ? (payload.status || 'VERIFIED') : 'VERIFIED',
+      screenshot: safeScreenshot,
+      seniorQuote: payload.seniorQuote ? sanitizeServerText(payload.seniorQuote, 300) : '',
     };
 
     const savedRecord = addRegistration(sanitizedPayload);
@@ -467,14 +796,34 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
   }
 });
 
+const ALLOWED_ADMIN_UPDATE_FIELDS = new Set([
+  'fullName', 'rollNo', 'phone', 'email', 'diet', 'food', 'utrNumber',
+  'branch', 'batch', 'role', 'tier', 'entryGate', 'tableZone',
+  'isSenior', 'ticketPrice', 'status', 'rejectionReason', 'reviewedAt',
+  'checkedIn', 'checkedInAt', 'checkedInGate', 'seniorQuote', 'screenshot',
+]);
+
 /**
  * Update registration (status, check-in, etc. - Protected: Admin Only)
  */
 router.put('/registrations/:ticketId', requireAdminAuth, (req, res) => {
   try {
     const { ticketId } = req.params;
-    const { skipSupabaseSync, ...updates } = req.body || {};
-    const updated = updateRegistration(ticketId, updates);
+    const rawBody = req.body || {};
+    const { skipSupabaseSync } = rawBody;
+
+    // Whitelist mutable fields to prevent prototype pollution or arbitrary field injection
+    const safeUpdates = {};
+    for (const key of Object.keys(rawBody)) {
+      if (ALLOWED_ADMIN_UPDATE_FIELDS.has(key)) {
+        safeUpdates[key] = rawBody[key];
+      }
+    }
+    if ('screenshot' in safeUpdates) {
+      safeUpdates.screenshot = sanitizeServerImage(safeUpdates.screenshot);
+    }
+
+    const updated = updateRegistration(ticketId, safeUpdates);
     if (updated && !skipSupabaseSync) {
       syncToSupabaseDirect(updated).catch(() => {});
     }
@@ -499,22 +848,7 @@ router.put('/registrations/:ticketId', requireAdminAuth, (req, res) => {
 router.delete('/registrations', requireAdminAuth, async (req, res) => {
   try {
     saveRegistrations([]);
-    try {
-      const supaUrl = process.env.VITE_SUPABASE_URL || 'https://wpipjvudqumqwltrtrct.supabase.co';
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
-      if (serviceKey) {
-        await fetch(`${supaUrl}/rest/v1/registrations?id=neq.00000000-0000-0000-0000-000000000000`, {
-          method: 'DELETE',
-          headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-            'Content-Type': 'application/json',
-          },
-        });
-      }
-    } catch (e) {
-      console.warn('[ELIXORA Server] Supabase clear note:', e.message);
-    }
+    await clearRegistrationsInSupabaseServer();
     res.json({ success: true, message: 'All registrations cleared in real time' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -527,31 +861,16 @@ router.delete('/registrations', requireAdminAuth, async (req, res) => {
 router.delete('/registrations/:ticketId', requireAdminAuth, async (req, res) => {
   try {
     const { ticketId } = req.params;
+    const existingList = getRegistrations();
+    const cleanId = (ticketId || '').trim().toUpperCase();
+    const existingRecord = existingList.find(
+      (r) => r.ticketId === ticketId || (r.rollNo || '').trim().toUpperCase() === cleanId || r.id === ticketId
+    ) || null;
+
     const ok = deleteRegistration(ticketId);
+    const supaOk = await deleteRegistrationInSupabaseServer(ticketId, existingRecord);
 
-    // Also sync deletion directly to Supabase Cloud using server-side service key if present
-    try {
-      const supaUrl = process.env.VITE_SUPABASE_URL || 'https://wpipjvudqumqwltrtrct.supabase.co';
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
-      
-      if (serviceKey) {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticketId);
-        const queryParam = isUuid ? `id=eq.${encodeURIComponent(ticketId)}` : `REGISTRATION=eq.${encodeURIComponent(ticketId.toUpperCase())}`;
-
-        await fetch(`${supaUrl}/rest/v1/registrations?${queryParam}`, {
-          method: 'DELETE',
-          headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-            'Content-Type': 'application/json',
-          },
-        });
-      }
-    } catch (supaErr) {
-      console.warn('[ELIXORA Server] Supabase delete sync note:', supaErr.message);
-    }
-
-    if (!ok) {
+    if (!ok && !supaOk) {
       return res.status(404).json({ success: false, error: 'Registration not found' });
     }
     res.json({
@@ -577,9 +896,9 @@ router.get('/stats', (req, res) => {
 });
 
 /**
- * Real-Time Server-Sent Events (SSE) Stream
+ * Real-Time Server-Sent Events (SSE) Stream (Protected: Admin Only to prevent PII leakage)
  */
-router.get('/events', (req, res) => {
+router.get('/events', requireAdminAuth, (req, res) => {
   const origin = req.headers.origin || '*';
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
