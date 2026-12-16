@@ -512,7 +512,7 @@ async function checkUtrInSupabaseServer(cleanUtr, cleanRoll = '') {
     const { supaUrl, supaKey } = getSupabaseServerConfig();
     if (!supaUrl || !supaKey || !cleanUtr) return true;
     const res = await fetch(
-      `${supaUrl}/rest/v1/registrations?UTR%20NO.=eq.${encodeURIComponent(cleanUtr)}&or=(BRANCH.is.null,BRANCH.neq.DELETED)&select=REGISTRATION&limit=1`,
+      `${supaUrl}/rest/v1/registrations?%22UTR%20NO.%22=eq.${encodeURIComponent(cleanUtr)}&or=(BRANCH.is.null,BRANCH.neq.DELETED)&select=REGISTRATION&limit=1`,
       {
         headers: {
           apikey: supaKey,
@@ -619,6 +619,41 @@ async function clearRegistrationsInSupabaseServer() {
   }
 }
 
+const serverMissingSupaColumns = new Set();
+
+function extractServerMissingCol(errText = '') {
+  const m1 = errText.match(/Could not find the '([^']+)' column/);
+  if (m1 && m1[1]) return m1[1];
+  const m2 = errText.match(/column\s+(?:[^.]+\.)?"?([^\s"]+)"?\s+does not exist/i);
+  if (m2 && m2[1]) return m2[1];
+  return null;
+}
+
+async function sendSupabaseWithFallback(url, method, headers, rawPayload, isArray = false) {
+  const payload = {};
+  for (const [k, v] of Object.entries(rawPayload)) {
+    if (!serverMissingSupaColumns.has(k)) payload[k] = v;
+  }
+  const maxAttempts = Object.keys(payload).length + 3;
+  for (let i = 0; i < maxAttempts; i++) {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body: JSON.stringify(isArray ? [payload] : payload),
+    });
+    if (res.ok) return { ok: true, status: res.status };
+    const errText = await res.text();
+    const missingCol = extractServerMissingCol(errText);
+    if (missingCol && missingCol in payload) {
+      serverMissingSupaColumns.add(missingCol);
+      delete payload[missingCol];
+      continue;
+    }
+    return { ok: false, status: res.status, errText };
+  }
+  return { ok: false, status: 400, errText: 'Exhausted schema fallback attempts' };
+}
+
 async function syncToSupabaseDirect(record) {
   try {
     const { supaUrl, supaKey } = getSupabaseServerConfig();
@@ -628,6 +663,10 @@ async function syncToSupabaseDirect(record) {
     if (!cleanRoll) return false;
 
     const isSenior = Boolean(record.isSenior);
+    const food = record.diet === 'Non-Veg' || record.food === 'Non-Veg' ? 'Non-Veg' : 'Veg';
+    const rawStatus = sanitizeServerText(record.status || 'VERIFIED', 20).toUpperCase();
+    const status = ['VERIFIED', 'PENDING', 'REJECTED'].includes(rawStatus) ? rawStatus : 'VERIFIED';
+
     const row = {
       'FULL NAME': sanitizeServerText(record.fullName || 'VIP Attendee', 80) || 'VIP Attendee',
       'REGISTRATION': cleanRoll,
@@ -637,10 +676,22 @@ async function syncToSupabaseDirect(record) {
       'BATCH': sanitizeServerText(record.batch || (isSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"), 50),
       'is_senior': isSenior,
       'ticket_price': Number(record.ticketPrice) || (isSenior ? 600 : 399),
+      // Optional extended columns (auto-stripped if not migrated on Supabase yet)
+      'STUDENT NAME': sanitizeServerText(record.fullName || 'VIP Attendee', 80) || 'VIP Attendee',
+      'ROLL NO': cleanRoll,
+      'TICKET ID': sanitizeServerText(record.ticketId || '', 30) || null,
+      'STATUS': status,
+      status,
+      'FOOD': food,
+      food,
+      senior_quote: sanitizeServerText(record.seniorQuote || '', 300) || null,
+      attendance_marked: Boolean(record.checkedIn),
+      attendance_marked_at: record.checkedInAt || null,
     };
     const safeScreenshot = sanitizeServerImage(record.screenshot);
     if (safeScreenshot) {
       row['SCREENSHOT'] = safeScreenshot;
+      row['PHOTO'] = safeScreenshot;
     }
 
     // Check existing active registration by roll number (including NULL BRANCH)
@@ -659,46 +710,49 @@ async function syncToSupabaseDirect(record) {
         const existingPhoto = existing[0].SCREENSHOT;
         if (existingPhoto && existingPhoto.startsWith('http') && row['SCREENSHOT'] && row['SCREENSHOT'].startsWith('data:')) {
           row['SCREENSHOT'] = existingPhoto;
+          row['PHOTO'] = existingPhoto;
         }
-        const patchRes = await fetch(`${supaUrl}/rest/v1/registrations?id=eq.${encodeURIComponent(targetId)}`, {
-          method: 'PATCH',
-          headers: {
+        const patchResult = await sendSupabaseWithFallback(
+          `${supaUrl}/rest/v1/registrations?id=eq.${encodeURIComponent(targetId)}`,
+          'PATCH',
+          {
             apikey: supaKey,
             Authorization: `Bearer ${supaKey}`,
             'Content-Type': 'application/json',
             Prefer: 'return=minimal',
           },
-          body: JSON.stringify({ ...row, updated_at: new Date().toISOString() }),
-        });
-        if (patchRes.ok) {
+          { ...row, updated_at: new Date().toISOString() },
+          false
+        );
+        if (patchResult.ok) {
           console.log(`[ELIXORA Server] Successfully synced registration update to Supabase: ${cleanRoll}`);
           return true;
         } else {
-          const errText = await patchRes.text();
-          console.warn(`[ELIXORA Server] Supabase PATCH notice (${patchRes.status}):`, errText);
+          console.warn(`[ELIXORA Server] Supabase PATCH notice (${patchResult.status}):`, patchResult.errText);
           return false;
         }
       }
     }
 
     // Insert new registration
-    const insertRes = await fetch(`${supaUrl}/rest/v1/registrations`, {
-      method: 'POST',
-      headers: {
+    const insertResult = await sendSupabaseWithFallback(
+      `${supaUrl}/rest/v1/registrations`,
+      'POST',
+      {
         apikey: supaKey,
         Authorization: `Bearer ${supaKey}`,
         'Content-Type': 'application/json',
         Prefer: 'return=minimal',
       },
-      body: JSON.stringify([row]),
-    });
+      row,
+      true
+    );
 
-    if (insertRes.ok) {
+    if (insertResult.ok) {
       console.log(`[ELIXORA Server] Successfully synced new registration to Supabase: ${cleanRoll}`);
       return true;
     } else {
-      const errText = await insertRes.text();
-      console.warn(`[ELIXORA Server] Supabase cloud sync notice (${insertRes.status}):`, errText);
+      console.warn(`[ELIXORA Server] Supabase cloud sync notice (${insertResult.status}):`, insertResult.errText);
     }
   } catch (err) {
     console.warn('[ELIXORA Server] Supabase cloud sync notice:', err.message);

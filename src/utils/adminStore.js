@@ -256,6 +256,32 @@ function mergeSupabaseWithLocal(remoteList, existingLocalList = []) {
     deduped.push(mergeRecordWithLocal(r, localMatch));
   }
 
+  // Preserve unsynced local-only records (e.g., created while offline/Supabase unreachable) so polling never wipes them
+  for (const localItem of existingLocalList) {
+    if (!localItem || typeof localItem !== 'object') continue;
+    const cleanRoll = (localItem.rollNo || '').trim().toUpperCase();
+    if (
+      localItem.branch === 'DELETED' ||
+      localItem.fullName === '[DELETED]' ||
+      deletedIds.has(localItem.ticketId) ||
+      (cleanRoll && deletedIds.has(cleanRoll)) ||
+      (localItem.id && deletedIds.has(localItem.id)) ||
+      (localItem._id && deletedIds.has(localItem._id))
+    ) {
+      continue;
+    }
+    const alreadyInRemote = deduped.some((d) =>
+      (d.id && localItem.id && d.id === localItem.id) ||
+      (cleanRoll && d.rollNo && d.rollNo.trim().toUpperCase() === cleanRoll) ||
+      (d.ticketId && localItem.ticketId && d.ticketId === localItem.ticketId)
+    );
+    // Only keep local-only items that don't yet have a remote UUID (meaning they haven't been synced & deleted remotely)
+    const hasUuid = localItem.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(localItem.id));
+    if (!alreadyInRemote && !hasUuid) {
+      deduped.push(localItem);
+    }
+  }
+
   return deduped;
 }
 
@@ -304,13 +330,13 @@ async function fetchRegistrationsFromBackend() {
   try {
     const currentLocal = safeGet(STORAGE_KEYS.REGISTRATIONS, []);
 
-    // 1. Try direct Supabase read if anon SELECT is permitted, otherwise seamlessly use authenticated backend proxy
+    // 1. Try direct Supabase read if anon SELECT is permitted
     let cloudList = null;
     if (isSupabaseConfigured()) {
       cloudList = await fetchRegistrationsFromSupabase();
     }
 
-    if (Array.isArray(cloudList)) {
+    if (Array.isArray(cloudList) && cloudList.length > 0) {
       const merged = mergeSupabaseWithLocal(cloudList, currentLocal);
       safeSet(STORAGE_KEYS.REGISTRATIONS, merged);
       return merged;
@@ -327,6 +353,12 @@ async function fetchRegistrationsFromBackend() {
         safeSet(STORAGE_KEYS.REGISTRATIONS, merged);
         return merged;
       }
+    }
+
+    if (Array.isArray(cloudList)) {
+      const merged = mergeSupabaseWithLocal(cloudList, currentLocal);
+      safeSet(STORAGE_KEYS.REGISTRATIONS, merged);
+      return merged;
     }
   } catch (err) {
     console.warn('[ELIXORA Real-Time] Backend sync notice:', err.message);
@@ -669,7 +701,7 @@ export const adminStore = {
     });
     safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
 
-    // Sync update to Supabase Cloud (if configured), then Express backend skipping redundant cloud sync
+    // Sync update to Supabase Cloud (if configured), then Express backend skipping redundant cloud sync ONLY if Supabase succeeded
     if (isSupabaseConfigured() && updatedRecord) {
       const onlyStatusChange =
         updates &&
@@ -681,12 +713,18 @@ export const adminStore = {
         : saveRegistrationToSupabase(updatedRecord, updatedRecord.screenshot);
 
       supaPromise
-        .catch(() => {})
-        .finally(() => {
+        .then((supaRes) => {
           fetch(`/api/registrations/${encodeURIComponent(ticketId)}`, {
             method: 'PUT',
             headers: getAdminAuthHeaders(),
-            body: JSON.stringify({ ...updates, skipSupabaseSync: true }),
+            body: JSON.stringify({ ...updates, skipSupabaseSync: Boolean(supaRes) }),
+          }).catch(() => {});
+        })
+        .catch(() => {
+          fetch(`/api/registrations/${encodeURIComponent(ticketId)}`, {
+            method: 'PUT',
+            headers: getAdminAuthHeaders(),
+            body: JSON.stringify({ ...updates, skipSupabaseSync: false }),
           }).catch(() => {});
         });
     } else if (updatedRecord) {
@@ -760,21 +798,28 @@ export const adminStore = {
     });
     safeSet(STORAGE_KEYS.REGISTRATIONS, updated);
 
-    // Sync check-in to Supabase & local backend
+    // Sync check-in to Supabase & local backend (let backend sync if client-side RLS blocked update)
     if (result) {
+      const syncBackendCheckIn = (skipSupa) => {
+        fetch(`/api/registrations/${encodeURIComponent(ticketId)}`, {
+          method: 'PUT',
+          headers: getAdminAuthHeaders(),
+          body: JSON.stringify({
+            checkedIn: result.checkedIn,
+            checkedInAt: result.checkedInAt,
+            checkedInGate: result.checkedInGate,
+            skipSupabaseSync: skipSupa,
+          }),
+        }).catch(() => {});
+      };
+
       if (isSupabaseConfigured()) {
-        updateAttendanceInSupabase(result.id || result.rollNo || ticketId, result.checkedIn).catch(() => {});
+        updateAttendanceInSupabase(result.id || result.rollNo || ticketId, result.checkedIn)
+          .then((supaRes) => syncBackendCheckIn(Boolean(supaRes)))
+          .catch(() => syncBackendCheckIn(false));
+      } else {
+        syncBackendCheckIn(false);
       }
-      fetch(`/api/registrations/${encodeURIComponent(ticketId)}`, {
-        method: 'PUT',
-        headers: getAdminAuthHeaders(),
-        body: JSON.stringify({
-          checkedIn: result.checkedIn,
-          checkedInAt: result.checkedInAt,
-          checkedInGate: result.checkedInGate,
-          skipSupabaseSync: true,
-        }),
-      }).catch(() => {});
     }
 
     return result;
@@ -1000,12 +1045,7 @@ export const adminStore = {
 
   // 6. Authentication
   isAuthenticated() {
-    try {
-      const auth = sessionStorage.getItem(STORAGE_KEYS.AUTH);
-      return auth === 'AUTHORIZED_ADMIN';
-    } catch (e) {
-      return false;
-    }
+    return isAdminAuthenticated();
   },
 
   // Security: Check brute-force lockout status
