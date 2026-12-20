@@ -14,6 +14,7 @@ import {
 import { EVENT_DETAILS } from '../utils/calendar';
 import { soundController } from '../utils/audio';
 import { adminStore } from '../utils/adminStore';
+import { checkUtrAvailability } from '../services/supabaseService';
 import { RealisticUser, RealisticCreditCard } from './RealisticIcons';
 
 export default function RegistrationPayment({ onPassGenerated }) {
@@ -176,7 +177,7 @@ export default function RegistrationPayment({ onPassGenerated }) {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateForm()) {
       if (soundController.playError) soundController.playError();
@@ -188,14 +189,29 @@ export default function RegistrationPayment({ onPassGenerated }) {
     setIsVerifying(true);
     setVerificationStep(1);
 
+    // Real-time cloud & server UTR replay verification before minting pass
+    try {
+      const utrAvailable = await checkUtrAvailability(formData.utrNumber, formData.rollNo);
+      if (!utrAvailable) {
+        setIsVerifying(false);
+        setVerificationStep(0);
+        setErrors((prev) => ({
+          ...prev,
+          utrNumber: 'This UPI UTR number has already been registered with another student pass.',
+        }));
+        soundController.playError?.();
+        return;
+      }
+    } catch (e) {}
+
     // Simulated 3-stage banking & college roster verification
     setTimeout(() => {
       setVerificationStep(2);
-    }, 1000);
+    }, 900);
 
     setTimeout(() => {
       setVerificationStep(3);
-    }, 2000);
+    }, 1800);
 
     setTimeout(() => {
       setIsVerifying(false);
@@ -235,7 +251,7 @@ export default function RegistrationPayment({ onPassGenerated }) {
         console.warn('[ELIXORA] Storage notice:', storeErr);
       }
       onPassGenerated?.(generatedPass);
-    }, 2800);
+    }, 2600);
   };
 
   return (

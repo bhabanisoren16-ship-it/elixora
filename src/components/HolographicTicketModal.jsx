@@ -40,10 +40,13 @@ export default function HolographicTicketModal({ passData, onClose }) {
 
   // Trigger Confetti upon initial open
   useEffect(() => {
+    let cancelled = false;
+    let confettiRaf = null;
     const end = Date.now() + 1.2 * 1000;
     const colors = ['#f59e0b', '#06b6d4', '#c084fc', '#ec4899', '#ffffff'];
 
     (function frame() {
+      if (cancelled) return;
       try {
         confetti({
           particleCount: 5,
@@ -60,13 +63,15 @@ export default function HolographicTicketModal({ passData, onClose }) {
           colors: colors
         });
 
-        if (Date.now() < end) {
-          requestAnimationFrame(frame);
+        if (Date.now() < end && !cancelled) {
+          confettiRaf = requestAnimationFrame(frame);
         }
       } catch (e) {}
     })();
 
     return () => {
+      cancelled = true;
+      if (confettiRaf) cancelAnimationFrame(confettiRaf);
       if (mouseRafRef.current) cancelAnimationFrame(mouseRafRef.current);
     };
   }, [passData]);

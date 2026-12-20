@@ -24,6 +24,7 @@ import { RealisticLock, RealisticShieldCheck, RealisticKey, RealisticUser, Reali
 import { EVENT_DETAILS } from '../utils/calendar';
 import { soundController } from '../utils/audio';
 import { adminStore } from '../utils/adminStore';
+import { checkUtrAvailability } from '../services/supabaseService';
 import { scrollToTarget } from '../utils/smoothScroll';
 
 // Official authorized roster of registered seniors (Verified from official college roster)
@@ -606,7 +607,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     if (e) e.preventDefault();
 
     // Security Gate: Ensure only matched registration number can submit
@@ -628,16 +629,31 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
     setIsMintingPass(true);
     setMintingStep(1);
 
+    // Real-time cloud & server UTR replay verification before minting senior pass
+    try {
+      const utrAvailable = await checkUtrAvailability(formData.utrNumber, cleanRoll);
+      if (!utrAvailable) {
+        setIsMintingPass(false);
+        setMintingStep(0);
+        setErrors((prev) => ({
+          ...prev,
+          utrNumber: 'This UPI UTR number has already been registered with another student.',
+        }));
+        soundController.playError?.();
+        return;
+      }
+    } catch (e) {}
+
     // Multi-step ledger verification animation
     setTimeout(() => {
       setMintingStep(2);
       soundController.playClick?.();
-    }, 1200);
+    }, 1000);
 
     setTimeout(() => {
       setMintingStep(3);
       soundController.playClick?.();
-    }, 2400);
+    }, 2000);
 
     setTimeout(() => {
       setIsMintingPass(false);
@@ -686,7 +702,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
         console.warn('[ELIXORA] Senior storage notice:', storeErr);
       }
       onPassGenerated?.(seniorPass);
-    }, 3600);
+    }, 3200);
   };
 
   const seniorUpiNote = formData.rollNo

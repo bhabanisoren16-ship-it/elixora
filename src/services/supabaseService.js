@@ -4,6 +4,7 @@ import { supabase, supabaseAdmin, isSupabaseConfigured } from '../lib/supabase.j
 // Prevents repeated HTTP 400 / PGRST204 / 42703 round-trips when optional schema columns haven't been migrated yet.
 const knownMissingColumns = new Set();
 let knownExistingColumns = null;
+let knownAnonSelectBlocked = false;
 
 function isClientAdminSession() {
   if (typeof window === 'undefined') return false;
@@ -584,16 +585,23 @@ export async function checkUtrAvailability(utrNumber, rollNo = '') {
   if (!cleanUtr || cleanUtr.length < 6) return true;
 
   try {
-    // 1. Try secure backend check endpoint first
+    // 1. Try secure backend check endpoint first (with 3.5s timeout so offline never hangs)
     if (typeof fetch !== 'undefined' && typeof window !== 'undefined') {
-      const res = await fetch('/api/registrations/check-utr', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ utrNumber: cleanUtr, rollNo: cleanRoll }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (typeof json.available === 'boolean') return json.available;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
+      try {
+        const res = await fetch('/api/registrations/check-utr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ utrNumber: cleanUtr, rollNo: cleanRoll }),
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (typeof json.available === 'boolean') return json.available;
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
   } catch (e) {}
@@ -648,12 +656,15 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
       .replace(/[^a-zA-Z0-9]/g, '')
       .trim()
       .toUpperCase();
-    const cleanUtr = (registration.utrNumber || registration['UTR NO.'] || '')
+    let cleanUtr = (registration.utrNumber || registration['UTR NO.'] || '')
       .replace(/[^a-zA-Z0-9]/g, '')
       .trim();
 
     if (!cleanRoll || cleanRoll.length < 4) {
       throw new Error('Registration number must be at least 4 alphanumeric characters');
+    }
+    if (!cleanUtr && isAdmin) {
+      cleanUtr = `MANUAL${Date.now().toString().slice(-8)}`;
     }
     if (!cleanUtr || cleanUtr.length < 6) {
       throw new Error('UPI UTR / Reference number must be at least 6 characters');
@@ -666,22 +677,24 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
       throw new Error('This UPI Reference / UTR Number has already been registered with another student pass.');
     }
 
-    const row = mapRegistrationToRow(registration, publicReceiptUrl, { isAdmin });
+    const row = mapRegistrationToRow({ ...registration, utrNumber: cleanUtr }, publicReceiptUrl, { isAdmin });
 
     // 4. Find existing record only when authenticated admin or explicit UUID (anon RLS may restrict SELECT/UPDATE)
     let existingId = (registration.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(registration.id)))
       ? registration.id
       : null;
 
-    if (!existingId) {
-      const { data: existingByRoll } = await client
+    if (!existingId && !knownAnonSelectBlocked) {
+      const { data: existingByRoll, error: rollErr } = await client
         .from('registrations')
         .select('id')
         .eq('REGISTRATION', cleanRoll)
         .or('BRANCH.is.null,BRANCH.neq.DELETED')
         .order('created_at', { ascending: false })
         .limit(1);
-      if (existingByRoll && existingByRoll.length > 0) {
+      if (rollErr && rollErr.code === '42501') {
+        knownAnonSelectBlocked = true;
+      } else if (existingByRoll && existingByRoll.length > 0) {
         existingId = existingByRoll[0].id;
       }
     }
@@ -709,7 +722,6 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
         );
       }
     } else if (existingId) {
-      // Try updating own recent row if RLS permits, otherwise insert cleanly
       try {
         resultData = await executeWithSchemaFallback(
           { ...row, updated_at: new Date().toISOString() },
@@ -725,16 +737,38 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
         resultData = null;
       }
       if (!resultData) {
-        resultData = await executeWithSchemaFallback(row, (payload) =>
-          client
-            .from('registrations')
-            .insert([payload])
-            .select()
-            .limit(1)
-        );
+        if (knownAnonSelectBlocked) {
+          await executeWithSchemaFallback(row, (payload) =>
+            client.from('registrations').insert([payload])
+          );
+        } else {
+          try {
+            resultData = await executeWithSchemaFallback(row, (payload) =>
+              client
+                .from('registrations')
+                .insert([payload])
+                .select()
+                .limit(1)
+            );
+          } catch (selectPolicyErr) {
+            const msg = String(selectPolicyErr?.message || '');
+            if (selectPolicyErr?.code === '42501' || msg.includes('row-level security')) {
+              knownAnonSelectBlocked = true;
+              await executeWithSchemaFallback(row, (payload) =>
+                client.from('registrations').insert([payload])
+              );
+            } else {
+              throw selectPolicyErr;
+            }
+          }
+        }
       }
+    } else if (knownAnonSelectBlocked && !isAdmin) {
+      await executeWithSchemaFallback(row, (payload) =>
+        client.from('registrations').insert([payload])
+      );
     } else {
-      // Note: When anon SELECT RLS is restricted, insert() with .select() returns 401/42501; handle returning minimal cleanly!
+      // Note: When anon SELECT RLS is restricted, insert() with .select() returns 42501 on RETURNING; handle cleanly
       try {
         resultData = await executeWithSchemaFallback(row, (payload) =>
           client
@@ -746,6 +780,7 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
       } catch (selectPolicyErr) {
         const msg = String(selectPolicyErr?.message || '');
         if (selectPolicyErr?.code === '42501' || msg.includes('row-level security')) {
+          knownAnonSelectBlocked = true;
           await executeWithSchemaFallback(row, (payload) =>
             client.from('registrations').insert([payload])
           );

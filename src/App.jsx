@@ -158,7 +158,7 @@ export default function App() {
       const cleanup = initInnovisionScroll();
       return () => cleanup?.();
     }
-  }, [showHomeLoadingPage, showRefreshPage, showCurtain]);
+  }, [showHomeLoadingPage, showRefreshPage]);
 
 
   // Pause background smooth scroll when modals, admin portal, or loading screen are active

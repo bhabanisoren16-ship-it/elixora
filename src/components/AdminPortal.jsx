@@ -392,8 +392,10 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
       return;
     }
 
+    const resolvedUtr = (manualPass.utrNumber || '').trim() || `MANUAL${Date.now().toString().slice(-8)}`;
     const newPass = adminStore.addRegistration({
       ...manualPass,
+      utrNumber: resolvedUtr,
       ticketPrice: manualPass.isSenior ? 600 : 399,
       tier: manualPass.isSenior ? 'SENIOR VIP COUNCIL ACCESS' : 'VIP FRESHER ACCESS',
       entryGate: manualPass.isSenior ? 'Gate 1 (Presidential Arch)' : 'Gate 2 (Aurora North Arch)',

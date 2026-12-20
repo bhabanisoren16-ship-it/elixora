@@ -237,8 +237,10 @@ export default function CinematicIntro({ onComplete, duration = 2.4 }) {
   }, [duration]);
 
   // Handle User clicking ENTER HOME PAGE (or pressing Enter key)
+  const isExitingRef = useRef(false);
   const handleEnterHomepage = () => {
-    if (isExiting) return;
+    if (isExiting || isExitingRef.current) return;
+    isExitingRef.current = true;
     soundController.playClick?.();
     setIsExiting(true);
 
