@@ -90,11 +90,19 @@ function saveReceiptImage(ticketId, dataUrl) {
     const base64Data = matches[2];
     const buffer = Buffer.from(base64Data, 'base64');
 
-    // Limit image size to 8MB max
-    if (buffer.length > 8 * 1024 * 1024) {
-      console.warn('[ELIXORA DB] Receipt image exceeds 8MB limit, skipping file write');
+    // Limit image size to 5MB max & verify binary magic bytes
+    if (buffer.length < 12 || buffer.length > 5 * 1024 * 1024) {
+      console.warn('[ELIXORA DB] Receipt image invalid or exceeds 5MB limit, skipping file write');
       return null;
     }
+    const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    const isPng = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47 && buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a;
+    const isWebp = buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+    if (!isJpeg && !isPng && !isWebp) {
+      console.warn('[ELIXORA Security] Rejected spoofed receipt upload with invalid binary magic bytes');
+      return null;
+    }
+    ext = isPng ? 'png' : (isWebp ? 'webp' : 'jpg');
 
     const sanitizedId = ticketId.replace(/[^a-zA-Z0-9_-]/g, '_');
     const fileName = `${sanitizedId}.${ext}`;

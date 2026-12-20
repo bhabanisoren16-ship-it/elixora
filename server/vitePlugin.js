@@ -1,7 +1,7 @@
 import express from 'express';
-import cors from 'cors';
 import apiRouter from './routes.js';
 import { initDb } from './db.js';
+import { applySecurityMiddleware } from './security.js';
 
 /**
  * Vite plugin that integrates the real-time ELIXORA backend API
@@ -15,9 +15,9 @@ export function elixoraBackendPlugin() {
     configureServer(server) {
       initDb();
       const apiApp = express();
-      apiApp.use(cors());
-      apiApp.use(express.json({ limit: '25mb' }));
-      apiApp.use(express.urlencoded({ extended: true, limit: '25mb' }));
+      applySecurityMiddleware(apiApp);
+      apiApp.use(express.json({ limit: '8mb' }));
+      apiApp.use(express.urlencoded({ extended: true, limit: '8mb' }));
       apiApp.use('/api', apiRouter);
 
       server.middlewares.use(apiApp);

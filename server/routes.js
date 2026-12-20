@@ -105,6 +105,18 @@ export const ticketLookupLimiter = createRateLimiter({
   message: 'Rate limit exceeded on ticket lookup. Please wait a minute before querying again.',
 });
 
+export const seniorVerifyLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  maxRequests: 15,           // Max 15 attempts per 10 mins to prevent roll-number enumeration
+  message: 'Security rate limit reached on senior portal verification. Please wait 10 minutes before retrying.',
+});
+
+export const utrCheckLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  maxRequests: 25,           // Max 25 UTR probes per 10 mins
+  message: 'Rate limit exceeded on UTR verification. Please wait a few minutes before retrying.',
+});
+
 // Admin failed attempt tracking & brute-force lockout
 const adminAuthFailures = new Map();
 const MAX_ADMIN_FAILURES = 8;
@@ -236,9 +248,19 @@ const SENIOR_ROSTER = {
 };
 
 /**
- * Verify Senior Registration Access (Rate Limited)
+ * Server-Side Admin Login Verification (Timing-Safe + Brute-Force Lockout)
  */
-router.post('/seniors/verify', ticketLookupLimiter, (req, res) => {
+router.post('/admin/login', requireAdminAuth, (req, res) => {
+  res.json({
+    success: true,
+    message: 'Administrator authenticated.',
+  });
+});
+
+/**
+ * Verify Senior Registration Access (Strict Rate Limit to Prevent Enumeration)
+ */
+router.post('/seniors/verify', seniorVerifyLimiter, (req, res) => {
   try {
     const rawRoll = req.body?.rollNo || req.body?.accessPass || '';
     const cleanRoll = String(rawRoll).trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 20);
@@ -322,9 +344,9 @@ router.get('/registrations', requireAdminAuth, async (req, res) => {
 });
 
 /**
- * Public UTR Availability Check (Rate Limited, returns boolean ONLY - zero student PII exposed)
+ * Public UTR Availability Check (Strict Rate Limit, returns boolean ONLY - zero student PII exposed)
  */
-router.post('/registrations/check-utr', ticketLookupLimiter, async (req, res) => {
+router.post('/registrations/check-utr', utrCheckLimiter, async (req, res) => {
   try {
     const cleanUtr = String(req.body?.utrNumber || '').replace(/[^a-zA-Z0-9]/g, '').trim();
     const cleanRoll = String(req.body?.rollNo || '').replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase();
@@ -356,7 +378,10 @@ router.post('/registrations/check-utr', ticketLookupLimiter, async (req, res) =>
 router.get('/registrations/:ticketId', ticketLookupLimiter, (req, res) => {
   try {
     const list = getRegistrations();
-    const query = (req.params.ticketId || '').trim().toUpperCase();
+    const query = String(req.params.ticketId || '').trim().toUpperCase().slice(0, 30);
+    if (!query || query.length < 3) {
+      return res.status(400).json({ success: false, error: 'Invalid ticket or roll identifier' });
+    }
     const found = list.find((r) => (r.ticketId && r.ticketId.toUpperCase() === query) || (r.rollNo && r.rollNo.toUpperCase() === query));
     if (!found) {
       return res.status(404).json({ success: false, error: 'Registration not found' });
@@ -938,12 +963,22 @@ router.delete('/registrations/:ticketId', requireAdminAuth, async (req, res) => 
 });
 
 /**
- * Live Stats & Analytics
+ * Live Stats & Analytics (Financial & internal metrics masked unless Admin authenticated)
  */
 router.get('/stats', (req, res) => {
   try {
     const stats = getStats();
-    res.json({ success: true, data: stats });
+    if (isRequestAdminAuthorized(req)) {
+      return res.json({ success: true, data: stats });
+    }
+    res.json({
+      success: true,
+      data: {
+        total: stats.total,
+        seniors: stats.seniors,
+        freshers: stats.freshers,
+      },
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

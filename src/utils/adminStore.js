@@ -314,7 +314,21 @@ function isAdminAuthenticated() {
   try {
     const auth = sessionStorage.getItem(STORAGE_KEYS.AUTH) || localStorage.getItem(STORAGE_KEYS.AUTH);
     const token = sessionStorage.getItem('elixora_admin_token') || localStorage.getItem('elixora_admin_token');
-    return Boolean(auth === 'AUTHORIZED_ADMIN' && token);
+    if (auth !== 'AUTHORIZED_ADMIN' || !token) return false;
+
+    // Enforce 4-hour session timeout for non-remembered sessions
+    const isRemembered = localStorage.getItem(STORAGE_KEYS.AUTH) === 'AUTHORIZED_ADMIN';
+    if (!isRemembered) {
+      const loginAt = Number(sessionStorage.getItem('elixora_admin_login_at') || 0);
+      const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+      if (loginAt && Date.now() - loginAt > FOUR_HOURS_MS) {
+        sessionStorage.removeItem(STORAGE_KEYS.AUTH);
+        sessionStorage.removeItem('elixora_admin_token');
+        sessionStorage.removeItem('elixora_admin_login_at');
+        return false;
+      }
+    }
+    return true;
   } catch (e) {
     return false;
   }
@@ -1098,10 +1112,16 @@ export const adminStore = {
         localStorage.removeItem('elixora_admin_lockout');
         sessionStorage.setItem(STORAGE_KEYS.AUTH, 'AUTHORIZED_ADMIN');
         sessionStorage.setItem('elixora_admin_token', input);
+        sessionStorage.setItem('elixora_admin_login_at', String(Date.now()));
         if (remember) {
           localStorage.setItem(STORAGE_KEYS.AUTH, 'AUTHORIZED_ADMIN');
           localStorage.setItem('elixora_admin_token', input);
         }
+        // Notify backend login endpoint for server-side audit & lockout reset
+        fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-key': input },
+        }).catch(() => {});
         startRealTimeSync();
       } catch (e) {}
       return { success: true };
