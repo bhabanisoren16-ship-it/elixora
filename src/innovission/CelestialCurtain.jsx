@@ -7,7 +7,7 @@ function Clouds({ l, flip }) {
     <svg
       viewBox="0 0 2000 1125"
       preserveAspectRatio="xMidYMax slice"
-      className="block w-full h-screen pointer-events-none select-none"
+      className="block w-full h-[100dvh] pointer-events-none select-none"
       style={{ transform: flip ? 'scaleY(-1)' : undefined }}
     >
       <path d={l.back} fill={l.color} stroke={l.ink} strokeWidth="5" vectorEffect="non-scaling-stroke" />
@@ -87,7 +87,7 @@ export default function CelestialCurtain({
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-[99999] overflow-hidden pointer-events-none select-none w-screen h-screen"
+      className="fixed inset-0 z-[99999] overflow-hidden pointer-events-none select-none w-full h-[100dvh]"
     >
       {/* Underlying Solid Black Mask */}
       <div className="curtain-mask absolute inset-0 bg-black pointer-events-none" />
@@ -96,7 +96,7 @@ export default function CelestialCurtain({
       {LAYERS.map((l, k) => (
         <div
           key={k}
-          className="curtain-layer absolute top-0 left-0 w-full h-[300vh] will-change-transform pointer-events-none"
+          className="curtain-layer absolute top-0 left-0 w-full h-[300dvh] will-change-transform pointer-events-none"
           style={{ transform: 'translateY(-33.333%)' }}
         >
           {/* Top Cloud Skyline Bank */}
@@ -105,7 +105,7 @@ export default function CelestialCurtain({
           {/* Middle Solid Banner Section */}
           {k === LAYERS.length - 1 ? (
             <div
-              className="relative h-[calc(100vh+4px)] -my-[2px] flex flex-col items-center justify-center gap-3 sm:gap-4 text-center px-4 overflow-hidden"
+              className="relative h-[calc(100dvh+4px)] -my-[2px] flex flex-col items-center justify-center gap-3 sm:gap-4 text-center px-4 overflow-hidden"
               style={{ background: l.color }}
             >
               {/* Subtle Starfield Overlay */}
@@ -142,7 +142,7 @@ export default function CelestialCurtain({
             </div>
           ) : (
             <div
-              className="h-[calc(100vh+4px)] -my-[2px]"
+              className="h-[calc(100dvh+4px)] -my-[2px]"
               style={{ background: l.color }}
             />
           )}

@@ -268,7 +268,7 @@ export default function SciFiOrbitalLoader({ onComplete, duration = 1.0 }) {
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-[120] text-white flex flex-col items-center justify-between p-6 sm:p-10 select-none overflow-hidden font-outfit bg-[#040508]"
+      className="fixed inset-0 z-[120] text-white flex flex-col items-center justify-between p-3.5 sm:p-6 pt-3 sm:pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-4 select-none overflow-hidden font-outfit bg-[#040508]"
     >
       {/* =========================================================================
           1. RADIAL CELESTIAL NEBULA & STARLIGHT BACKGROUND
@@ -292,9 +292,9 @@ export default function SciFiOrbitalLoader({ onComplete, duration = 1.0 }) {
       </div>
 
       {/* =========================================================================
-          2. TOP HEADER: CELESTIAL BRANDING (Original Size + Cybernetic Auto-Scramble)
+          2. TOP HEADER: CELESTIAL BRANDING (Centered on mobile, exact size)
          ========================================================================= */}
-      <header className="loader-fade-ui loader-header w-full max-w-6xl flex items-center justify-between relative z-20 font-mono text-[11px] sm:text-xs tracking-[0.3em] uppercase select-none">
+      <header className="loader-fade-ui loader-header w-full max-w-6xl flex items-center justify-center sm:justify-between relative z-20 font-mono text-[10.5px] sm:text-xs tracking-[0.25em] sm:tracking-[0.3em] uppercase select-none flex-shrink-0 pt-1 sm:pt-0">
         <div 
           className="flex items-center gap-2.5 cursor-pointer group"
           onClick={() => {

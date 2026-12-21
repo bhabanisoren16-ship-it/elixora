@@ -173,7 +173,7 @@ export default function HolographicTicketModal({ passData, onClose }) {
   return (
     <div 
       data-lenis-prevent
-      className="fixed inset-0 z-[100] overflow-y-auto bg-obsidian-950/95 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-6 animate-fadeIn select-none"
+      className="fixed inset-0 z-[100] overflow-y-auto bg-obsidian-950/95 backdrop-blur-2xl flex items-start sm:items-center justify-center p-3 sm:p-6 animate-fadeIn select-none"
     >
       {/* Background ambient concert lights */}
       <div className="fixed inset-0 pointer-events-none flex items-center justify-center">
@@ -196,11 +196,11 @@ export default function HolographicTicketModal({ passData, onClose }) {
         </button>
       </div>
 
-      <div className="relative w-full max-w-4xl mx-auto my-auto z-10 flex flex-col items-center pt-8 sm:pt-4">
+      <div className="relative w-full max-w-4xl mx-auto my-auto z-10 flex flex-col items-center pt-14 pb-6 sm:pt-4 sm:pb-4">
         
         {/* Personalized Welcome Header */}
-        <div className="text-center mb-3">
-          <h2 className="font-outfit font-extrabold text-2xl sm:text-4xl text-white tracking-tight">
+        <div className="text-center mb-3 px-2">
+          <h2 className="font-outfit font-extrabold text-xl sm:text-4xl text-white tracking-tight">
             Welcome to the Stage, <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-100 to-cyan-300">{formattedName}</span>!
           </h2>
         </div>
@@ -215,7 +215,7 @@ export default function HolographicTicketModal({ passData, onClose }) {
             ref={cardRef}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
-            className={`w-[320px] sm:w-[380px] h-[370px] sm:h-[390px] preserve-3d transition-transform duration-500 ease-out cursor-grab active:cursor-grabbing relative ${
+            className={`w-[min(88vw,340px)] sm:w-[380px] h-[370px] sm:h-[390px] preserve-3d transition-transform duration-500 ease-out cursor-grab active:cursor-grabbing relative ${
               isFlipped ? 'rotate-y-180' : ''
             }`}
             style={{

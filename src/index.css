@@ -55,10 +55,10 @@ html {
   touch-action: pan-y;
 }
 
-/* Mobile View Only: Butter-Smooth Native Momentum & Hardware Smooth Scroll */
+/* Mobile View Only: Native 120Hz Touch Momentum Scrolling (programmatic anchor jumps handle smooth scroll explicitly) */
 @media (max-width: 767px) {
   html {
-    scroll-behavior: smooth !important;
+    scroll-behavior: auto;
     -webkit-overflow-scrolling: touch !important;
     overscroll-behavior-y: contain;
   }

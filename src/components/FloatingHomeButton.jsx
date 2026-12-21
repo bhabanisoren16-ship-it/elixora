@@ -40,7 +40,7 @@ export default function FloatingHomeButton() {
 
   return (
     <aside
-      className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-40 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-300"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 sm:bottom-6 sm:right-6 z-40 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-300"
       aria-label="Back to top and home page"
     >
       <button

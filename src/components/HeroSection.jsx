@@ -231,7 +231,7 @@ export default function HeroSection({ onGrabPassClick }) {
             ref={titleContainerRef}
             className="relative my-0.5 sm:my-1 select-none animate-hero-float flex items-center justify-center w-full max-w-full px-1 py-0.5 sm:py-1 overflow-hidden"
           >
-            <h1 className="font-innovision-serif font-black text-[2.1rem] min-[360px]:text-[2.45rem] min-[400px]:text-[2.85rem] sm:text-7xl md:text-8xl lg:text-[7.5rem] tracking-[0.02em] sm:tracking-[0.09em] md:tracking-[0.12em] uppercase whitespace-nowrap leading-none flex items-baseline justify-center">
+            <h1 className="font-innovision-serif font-black text-[clamp(1.85rem,9vw,3.05rem)] sm:text-7xl md:text-8xl lg:text-[7.5rem] tracking-[0.02em] sm:tracking-[0.09em] md:tracking-[0.12em] uppercase whitespace-nowrap leading-none flex items-baseline justify-center">
               {TITLE_LETTERS.map((item, idx) => {
                 if (item.isSpace) {
                   return (
@@ -249,7 +249,6 @@ export default function HeroSection({ onGrabPassClick }) {
                     key={idx}
                     ref={(el) => (lettersRef.current[idx] = el)}
                     onClick={() => kickLetter(idx)}
-                    onTouchStart={() => kickLetter(idx)}
                     data-h-ch=""
                     data-attract=".22"
                     className={`inline-block transition-transform duration-75 will-change-transform bg-gradient-to-b ${item.color} bg-clip-text text-transparent drop-shadow-[0_0_25px_rgba(255,255,255,0.45)] cursor-pointer select-none`}
