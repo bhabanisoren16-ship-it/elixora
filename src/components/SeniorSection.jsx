@@ -1389,7 +1389,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
                     </div>
 
                     {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Compact Frame */}
-                    <div className="relative rounded-xl overflow-hidden h-[165px] min-[380px]:h-[180px] sm:h-[200px] md:h-[190px] lg:h-[210px] xl:h-[225px] 2xl:h-[240px] w-full border border-white/20 group-hover:border-sky-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
+                    <div className="relative rounded-xl overflow-hidden h-[210px] min-[380px]:h-[235px] sm:h-[260px] md:h-[240px] lg:h-[265px] xl:h-[290px] 2xl:h-[320px] w-full border border-white/20 group-hover:border-sky-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
                       <div className="lookbook-backlight" />
                       <img
                         src="/costume-boys.jpg"
@@ -1423,7 +1423,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
                     </div>
 
                     {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Compact Frame */}
-                    <div className="relative rounded-xl overflow-hidden h-[165px] min-[380px]:h-[180px] sm:h-[200px] md:h-[190px] lg:h-[210px] xl:h-[225px] 2xl:h-[240px] w-full border border-white/20 group-hover:border-cyan-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
+                    <div className="relative rounded-xl overflow-hidden h-[210px] min-[380px]:h-[235px] sm:h-[260px] md:h-[240px] lg:h-[265px] xl:h-[290px] 2xl:h-[320px] w-full border border-white/20 group-hover:border-cyan-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
                       <div className="lookbook-backlight" />
                       <img
                         src="/costume-girls-western.jpg?v=20261027b"
