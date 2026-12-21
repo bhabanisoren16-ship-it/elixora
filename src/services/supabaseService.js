@@ -618,15 +618,21 @@ export async function checkUtrAvailability(utrNumber, rollNo = '') {
     }
 
     // 3. Fallback query when anon SELECT is enabled
-    const { data: rows, error } = await supabase
-      .from('registrations')
-      .select('REGISTRATION')
-      .filter('"UTR NO."', 'eq', cleanUtr)
-      .or('BRANCH.is.null,BRANCH.neq.DELETED')
-      .limit(1);
+    if (!knownAnonSelectBlocked) {
+      const { data: rows, error } = await supabase
+        .from('registrations')
+        .select('REGISTRATION')
+        .eq('UTR NO.', cleanUtr)
+        .or('BRANCH.is.null,BRANCH.neq.DELETED')
+        .limit(1);
 
-    if (!error && Array.isArray(rows) && rows.length > 0) {
-      return rows[0].REGISTRATION === cleanRoll;
+      if (error) {
+        if (error.code === '42501') {
+          knownAnonSelectBlocked = true;
+        }
+      } else if (Array.isArray(rows) && rows.length > 0) {
+        return rows[0].REGISTRATION === cleanRoll;
+      }
     }
   } catch (e) {}
   return true;
@@ -1085,8 +1091,9 @@ export function subscribeToSupabaseRegistrations(onInsert, onUpdate, onDelete) {
 
   let isDisposed = false;
 
+  const channelName = `elixora-registrations-live-${Date.now()}`;
   const channel = supabase
-    .channel('elixora-registrations-live')
+    .channel(channelName)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'registrations' },
