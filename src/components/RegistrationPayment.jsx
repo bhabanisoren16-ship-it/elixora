@@ -15,6 +15,7 @@ import { EVENT_DETAILS } from '../utils/calendar';
 import { soundController } from '../utils/audio';
 import { adminStore } from '../utils/adminStore';
 import { checkUtrAvailability } from '../services/supabaseService';
+import { copyTextSafely } from '../utils/clipboard';
 import { RealisticUser, RealisticCreditCard } from './RealisticIcons';
 
 export default function RegistrationPayment({ onPassGenerated }) {
@@ -35,6 +36,7 @@ export default function RegistrationPayment({ onPassGenerated }) {
   const [verificationStep, setVerificationStep] = useState(0);
 
   const qrCanvasRef = useRef(null);
+  const isSubmittingRef = useRef(false);
 
   // Generate UPI QR Code dynamically whenever Roll No or Name changes
   useEffect(() => {
@@ -74,7 +76,7 @@ export default function RegistrationPayment({ onPassGenerated }) {
   };
 
   const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafely(text);
     setCopiedUpi(true);
     soundController.playClick();
     setTimeout(() => setCopiedUpi(false), 2000);
@@ -179,12 +181,14 @@ export default function RegistrationPayment({ onPassGenerated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isVerifying || isSubmittingRef.current) return;
     if (!validateForm()) {
       if (soundController.playError) soundController.playError();
       else soundController.playClick();
       return;
     }
 
+    isSubmittingRef.current = true;
     soundController.playClick();
     setIsVerifying(true);
     setVerificationStep(1);
@@ -193,6 +197,7 @@ export default function RegistrationPayment({ onPassGenerated }) {
     try {
       const utrAvailable = await checkUtrAvailability(formData.utrNumber, formData.rollNo);
       if (!utrAvailable) {
+        isSubmittingRef.current = false;
         setIsVerifying(false);
         setVerificationStep(0);
         setErrors((prev) => ({
@@ -214,6 +219,7 @@ export default function RegistrationPayment({ onPassGenerated }) {
     }, 1800);
 
     setTimeout(() => {
+      isSubmittingRef.current = false;
       setIsVerifying(false);
       soundController.playPassCelebration();
 

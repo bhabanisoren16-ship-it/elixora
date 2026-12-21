@@ -25,6 +25,7 @@ import { EVENT_DETAILS } from '../utils/calendar';
 import { soundController } from '../utils/audio';
 import { adminStore } from '../utils/adminStore';
 import { checkUtrAvailability } from '../services/supabaseService';
+import { copyTextSafely } from '../utils/clipboard';
 import { scrollToTarget } from '../utils/smoothScroll';
 
 // Official authorized roster of registered seniors (Verified from official college roster)
@@ -171,6 +172,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
   const [mintingStep, setMintingStep] = useState(0);
 
   const qrCanvasRef = useRef(null);
+  const isSubmittingSeniorRef = useRef(false);
 
   // Guarantee access input is empty on load and whenever portal is closed
   useEffect(() => {
@@ -259,6 +261,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
   // Helper: Verify Senior Registration Number strictly against the authorized roster
   const handleVerifyAccess = async (e) => {
     if (e) e.preventDefault();
+    if (isVerifyingAccess) return;
     const cleaned = accessRegNo.trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 
     if (!cleaned) {
@@ -480,7 +483,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
   };
 
   const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
+    copyTextSafely(text);
     setCopiedUpi(true);
     soundController.playClick?.();
     setTimeout(() => setCopiedUpi(false), 2500);
@@ -609,6 +612,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
+    if (isMintingPass || isSubmittingSeniorRef.current) return;
 
     // Security Gate: Ensure only matched registration number can submit
     const cleanRoll = (formData.rollNo || '').trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -625,6 +629,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
       return;
     }
 
+    isSubmittingSeniorRef.current = true;
     soundController.playClick?.();
     setIsMintingPass(true);
     setMintingStep(1);
@@ -633,6 +638,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
     try {
       const utrAvailable = await checkUtrAvailability(formData.utrNumber, cleanRoll);
       if (!utrAvailable) {
+        isSubmittingSeniorRef.current = false;
         setIsMintingPass(false);
         setMintingStep(0);
         setErrors((prev) => ({
@@ -656,6 +662,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
     }, 2000);
 
     setTimeout(() => {
+      isSubmittingSeniorRef.current = false;
       setIsMintingPass(false);
       setMintingStep(0);
       handleClosePortal();
