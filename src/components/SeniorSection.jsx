@@ -1388,13 +1388,19 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
                       </span>
                     </div>
 
-                    {/* Photo Showcase with Neon Rim Glow - Perfectly Framed in Mobile & Desktop */}
-                    <div className="relative rounded-xl overflow-hidden h-[210px] min-[380px]:h-[235px] sm:h-[260px] md:h-[240px] lg:h-[260px] xl:h-[290px] 2xl:h-[320px] w-full border border-white/20 group-hover:border-sky-400/50 transition-all bg-black/40 shadow-lg">
+                    {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Frame */}
+                    <div className="relative rounded-xl overflow-hidden h-[280px] min-[380px]:h-[320px] sm:h-[360px] md:h-[340px] lg:h-[390px] xl:h-[430px] 2xl:h-[470px] w-full border border-white/20 group-hover:border-sky-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
                       <div className="lookbook-backlight" />
                       <img
                         src="/costume-boys.jpg"
+                        alt=""
+                        aria-hidden="true"
+                        className="absolute inset-0 w-full h-full object-cover object-top scale-110 blur-xl opacity-55 brightness-75 pointer-events-none select-none"
+                      />
+                      <img
+                        src="/costume-boys.jpg"
                         alt="Senior Boys Royal Black-Tie and Indo-Western Suits"
-                        className="w-full h-full object-cover object-[center_20%] md:object-[center_28%] group-hover:scale-105 transition-transform duration-500 relative z-10"
+                        className="relative z-10 w-full h-full object-contain object-center drop-shadow-[0_10px_28px_rgba(0,0,0,0.85)] group-hover:scale-[1.03] transition-transform duration-500"
                       />
                     </div>
                   </div>
@@ -1416,13 +1422,19 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
                       </span>
                     </div>
 
-                    {/* Photo Showcase with Neon Rim Glow - Perfectly Framed in Mobile & Desktop */}
-                    <div className="relative rounded-xl overflow-hidden h-[210px] min-[380px]:h-[235px] sm:h-[260px] md:h-[240px] lg:h-[260px] xl:h-[290px] 2xl:h-[320px] w-full border border-white/20 group-hover:border-cyan-400/50 transition-all bg-black/40 shadow-lg">
+                    {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Frame */}
+                    <div className="relative rounded-xl overflow-hidden h-[280px] min-[380px]:h-[320px] sm:h-[360px] md:h-[340px] lg:h-[390px] xl:h-[430px] 2xl:h-[470px] w-full border border-white/20 group-hover:border-cyan-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
                       <div className="lookbook-backlight" />
                       <img
                         src="/costume-girls-western.jpg?v=20261027b"
+                        alt=""
+                        aria-hidden="true"
+                        className="absolute inset-0 w-full h-full object-cover object-top scale-110 blur-xl opacity-55 brightness-75 pointer-events-none select-none"
+                      />
+                      <img
+                        src="/costume-girls-western.jpg?v=20261027b"
                         alt="Senior Girls Glamorous Western Formal Gowns"
-                        className="w-full h-full object-cover object-[center_12%] md:object-[center_12%] group-hover:scale-105 transition-transform duration-500 relative z-10"
+                        className="relative z-10 w-full h-full object-contain object-center drop-shadow-[0_10px_28px_rgba(0,0,0,0.85)] group-hover:scale-[1.03] transition-transform duration-500"
                       />
                     </div>
                   </div>
