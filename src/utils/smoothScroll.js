@@ -95,10 +95,10 @@ export function initSmoothScroll() {
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
 
-    // Smooth scroll in mobile view only (< 768px)
-    const isMobile = window.innerWidth < 768;
-    document.documentElement.style.scrollBehavior = isMobile ? 'smooth' : 'auto';
-    document.body.style.scrollBehavior = isMobile ? 'smooth' : 'auto';
+    // Keep global scrollBehavior 'auto' so native touch momentum and scrollTo(0,0) never conflict;
+    // programmatic anchor clicks explicitly pass behavior: 'smooth'.
+    document.documentElement.style.scrollBehavior = 'auto';
+    document.body.style.scrollBehavior = 'auto';
   } catch (e) {}
 
   return {
@@ -213,11 +213,9 @@ export function resumeSmoothScroll() {
     document.documentElement.classList.remove('lenis-stopped');
     document.body.classList.remove('lenis-stopped');
 
-    // Smooth scroll in mobile view only (< 768px)
     if (typeof window !== 'undefined') {
-      const isMobile = window.innerWidth < 768;
-      document.documentElement.style.scrollBehavior = isMobile ? 'smooth' : 'auto';
-      document.body.style.scrollBehavior = isMobile ? 'smooth' : 'auto';
+      document.documentElement.style.scrollBehavior = 'auto';
+      document.body.style.scrollBehavior = 'auto';
     }
   } catch (e) {}
 }
@@ -233,14 +231,13 @@ export function destroySmoothScroll() {
   }
 }
 
-// Ensure smooth scroll remains active exclusively in mobile view (< 768px) on viewport resize
+// Keep global scrollBehavior 'auto' on viewport resize so native touch scroll stays glitch-free
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'resize',
     () => {
-      const isMobile = window.innerWidth < 768;
-      document.documentElement.style.scrollBehavior = isMobile ? 'smooth' : 'auto';
-      document.body.style.scrollBehavior = isMobile ? 'smooth' : 'auto';
+      document.documentElement.style.scrollBehavior = 'auto';
+      document.body.style.scrollBehavior = 'auto';
     },
     { passive: true }
   );

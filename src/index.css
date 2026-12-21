@@ -49,31 +49,15 @@ html {
   width: 100%;
   max-width: 100%;
   overflow-x: clip;
-  scroll-padding-top: 6.5rem;
-  /* Extra clearance for 2-row mobile fixed header */
+  scroll-padding-top: 5.5rem;
   -webkit-text-size-adjust: 100%;
-  touch-action: pan-y;
+  scroll-behavior: auto;
 }
 
-/* Mobile View Only: Native 120Hz Touch Momentum Scrolling (programmatic anchor jumps handle smooth scroll explicitly) */
-@media (max-width: 767px) {
-  html {
-    scroll-behavior: auto;
-    -webkit-overflow-scrolling: touch !important;
-    overscroll-behavior-y: contain;
-  }
-
-  body {
-    -webkit-overflow-scrolling: touch !important;
-    overscroll-behavior-y: contain;
-  }
-}
-
-/* Desktop View: Standard Clearance for Single-Row Header with Native Trackpad Input */
+/* Desktop View: Standard Clearance for Single-Row Header */
 @media (min-width: 768px) {
   html {
     scroll-padding-top: 5.5rem;
-    scroll-behavior: auto;
   }
 }
 
@@ -83,8 +67,6 @@ body {
   min-height: 100%;
   overflow-x: clip;
   position: relative;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
 }
 
 #root {
@@ -92,7 +74,6 @@ body {
   max-width: 100%;
   overflow-x: clip;
   position: relative;
-  touch-action: pan-y;
 }
 
 /* Universal Hidden Scrollbar: Clean immersive experience across all browsers and devices */
@@ -753,6 +734,28 @@ canvas.fixed-background-canvas {
     animation: none !important;
     transform: none !important;
     will-change: auto !important;
+  }
+
+  /* Eliminate mobile scroll stutter from heavy continuous filter/blur animations */
+  .aurora-light-beacon,
+  .light-glint-sweep::after,
+  .card-top-light-beam {
+    animation: none !important;
+    will-change: auto !important;
+  }
+
+  .card-top-light-beam {
+    filter: none !important;
+  }
+
+  .glass-panel,
+  .translucent-glass-screen,
+  .translucent-glass-card,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-3xl {
+    backdrop-filter: blur(4px) !important;
+    -webkit-backdrop-filter: blur(4px) !important;
   }
 }
 

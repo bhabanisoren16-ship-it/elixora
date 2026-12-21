@@ -87,11 +87,11 @@ export default function Background({ paused = false }) {
       );
       height = maxScreenH;
       lastHeight = maxScreenH;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = newWidth < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
-      canvas.style.width = '100vw';
+      canvas.style.width = '100%';
       canvas.style.height = `${maxScreenH}px`;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -111,8 +111,9 @@ export default function Background({ paused = false }) {
       }
 
       const delta = currentTime - lastFrameTime;
-      // Cap at ~65fps for buttery 60Hz/120Hz fluidity while keeping GPU and battery usage minimal
-      if (delta < 15) {
+      // Throttle mobile canvas to ~30fps to keep touch scrolling buttery-smooth at 60Hz/120Hz
+      const minFrameMs = width < 768 ? 32 : 15;
+      if (delta < minFrameMs) {
         return;
       }
       lastFrameTime = currentTime;

@@ -55,9 +55,11 @@ export default function Navbar({ onOpenPass, onOpenAdmin, hasGeneratedPass }) {
       if (!ticking) {
         window.requestAnimationFrame(() => {
           const currentScrollY = window.pageYOffset || window.scrollY || 0;
+          const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 
-          // Ignore negative overscroll on iOS bounce
-          if (currentScrollY < 0) {
+          // Ignore negative iOS overscroll or bottom rubber-band bounce to prevent navbar flicker
+          if (currentScrollY < 0 || (maxScrollY > 100 && currentScrollY >= maxScrollY - 12)) {
+            lastScrollY = Math.max(0, Math.min(currentScrollY, maxScrollY));
             ticking = false;
             return;
           }
@@ -67,12 +69,13 @@ export default function Navbar({ onOpenPass, onOpenAdmin, hasGeneratedPass }) {
             setIsScrolledDown((prev) => (prev ? false : prev));
           } else {
             const scrollDifference = currentScrollY - lastScrollY;
+            const upThreshold = window.innerWidth < 768 ? -14 : -8;
             // Scroll down threshold: user scrolled down by more than 8px
             if (scrollDifference > 8 && currentScrollY > 50) {
               setIsScrolledDown((prev) => (!prev ? true : prev));
             } 
-            // Scroll up threshold: user scrolled up by more than 8px
-            else if (scrollDifference < -8) {
+            // Scroll up threshold: user scrolled up intentionally
+            else if (scrollDifference < upThreshold) {
               setIsScrolledDown((prev) => (prev ? false : prev));
             }
           }
