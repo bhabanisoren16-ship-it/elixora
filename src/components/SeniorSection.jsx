@@ -1388,8 +1388,8 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
                       </span>
                     </div>
 
-                    {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Frame */}
-                    <div className="relative rounded-xl overflow-hidden h-[280px] min-[380px]:h-[320px] sm:h-[360px] md:h-[340px] lg:h-[390px] xl:h-[430px] 2xl:h-[470px] w-full border border-white/20 group-hover:border-sky-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
+                    {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Compact Frame */}
+                    <div className="relative rounded-xl overflow-hidden h-[210px] min-[380px]:h-[235px] sm:h-[260px] md:h-[240px] lg:h-[265px] xl:h-[290px] 2xl:h-[320px] w-full border border-white/20 group-hover:border-sky-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
                       <div className="lookbook-backlight" />
                       <img
                         src="/costume-boys.jpg"
@@ -1422,8 +1422,8 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
                       </span>
                     </div>
 
-                    {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Frame */}
-                    <div className="relative rounded-xl overflow-hidden h-[280px] min-[380px]:h-[320px] sm:h-[360px] md:h-[340px] lg:h-[390px] xl:h-[430px] 2xl:h-[470px] w-full border border-white/20 group-hover:border-cyan-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
+                    {/* Photo Showcase with Neon Rim Glow - Full Outfit Fit in Compact Frame */}
+                    <div className="relative rounded-xl overflow-hidden h-[210px] min-[380px]:h-[235px] sm:h-[260px] md:h-[240px] lg:h-[265px] xl:h-[290px] 2xl:h-[320px] w-full border border-white/20 group-hover:border-cyan-400/50 transition-all bg-black/50 shadow-lg flex items-center justify-center">
                       <div className="lookbook-backlight" />
                       <img
                         src="/costume-girls-western.jpg?v=20261027b"
