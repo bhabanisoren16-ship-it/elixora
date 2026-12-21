@@ -18,7 +18,7 @@ export default function Background({ paused = false }) {
     if (typeof window === 'undefined') return;
     const computeMaxHeight = () => {
       const screenH = (window.screen && window.screen.height) ? window.screen.height : window.innerHeight;
-      const maxH = Math.max(window.innerHeight, screenH, 850);
+      const maxH = Math.max(window.innerHeight, screenH);
       setFixedHeightPx(maxH);
       document.documentElement.style.setProperty('--locked-screen-height', `${maxH}px`);
     };
@@ -83,8 +83,7 @@ export default function Background({ paused = false }) {
 
       const maxScreenH = Math.max(
         window.innerHeight,
-        (window.screen && window.screen.height) ? window.screen.height : window.innerHeight,
-        850
+        (window.screen && window.screen.height) ? window.screen.height : window.innerHeight
       );
       height = maxScreenH;
       lastHeight = maxScreenH;
@@ -358,13 +357,13 @@ export default function Background({ paused = false }) {
           }}
         />
 
-        {/* Mobile Screen (< md): Native Portrait Fullscreen Concert Cover */}
+        {/* Mobile Screen (< md): Native Portrait Fullscreen Concert Cover (frames stage lights + bottom crowd cleanly) */}
         <img
           src={desktopBg}
           alt="ELIXORA 2.0 Concert Atmosphere"
           decoding="async"
           loading="eager"
-          className="block md:hidden absolute inset-0 w-full h-full object-cover object-[center_top] filter brightness-[1.02] contrast-[1.04] pointer-events-none"
+          className="block md:hidden absolute inset-0 w-full h-full object-cover object-[center_60%] filter brightness-[1.02] contrast-[1.04] pointer-events-none"
           style={{
             position: 'absolute',
             top: 0,
@@ -372,7 +371,7 @@ export default function Background({ paused = false }) {
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            objectPosition: 'center top',
+            objectPosition: 'center 60%',
             transform: 'none',
             WebkitTransform: 'none',
             pointerEvents: 'none',

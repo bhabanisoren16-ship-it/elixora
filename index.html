@@ -47,8 +47,10 @@
     <script>
       // Lock viewport height to physical screen size once to prevent address bar collapse zoom
       try {
-        var h = Math.max(window.innerHeight, (window.screen && window.screen.height) || 0, 850);
-        document.documentElement.style.setProperty('--locked-screen-height', h + 'px');
+        var h = Math.max(window.innerHeight, (window.screen && window.screen.height) || 0);
+        if (h > 0) {
+          document.documentElement.style.setProperty('--locked-screen-height', h + 'px');
+        }
       } catch (e) {}
 
       // Force manual scroll restoration so refreshing never jumps to #register or any section

@@ -165,7 +165,7 @@ canvas.fixed-background-canvas {
 
   .fixed-concert-background img,
   .mobile-fixed-background img {
-    object-position: center top !important;
+    object-position: center 60% !important;
     transform: none !important;
     -webkit-transform: none !important;
   }

@@ -219,7 +219,7 @@ export default function HeroSection({ onGrabPassClick }) {
   }, [targetDate]);  return (
     <section
       id="hero"
-      className="relative min-h-[100svh] sm:min-h-[100vh] w-full flex flex-col items-center justify-center px-3 sm:px-6 lg:px-8 overflow-hidden z-10 pt-16 min-[380px]:pt-20 pb-20 min-[380px]:pb-24 sm:pt-20 sm:pb-16"
+      className="relative min-h-[100dvh] sm:min-h-[100vh] w-full flex flex-col items-center justify-center px-3 sm:px-6 lg:px-8 overflow-hidden z-10 pt-14 pb-10 min-[380px]:pt-16 min-[380px]:pb-12 sm:pt-20 sm:pb-16"
     >
       {/* Hero Container */}
       <div className="max-w-4xl mx-auto text-center relative z-10 p-1 sm:p-4 my-auto">
@@ -271,7 +271,7 @@ export default function HeroSection({ onGrabPassClick }) {
               onClick={triggerSubtitleScramble}
               onTouchStart={triggerSubtitleScramble}
               onMouseEnter={triggerSubtitleScramble}
-              className="font-outfit text-[13px] sm:text-sm md:text-base tracking-[0.18em] sm:tracking-[0.28em] font-black uppercase flex items-center gap-1.5 sm:gap-2 cursor-pointer select-none"
+              className="font-outfit text-[clamp(10px,3.1vw,13px)] sm:text-sm md:text-base tracking-[0.11em] min-[380px]:tracking-[0.16em] sm:tracking-[0.28em] font-black uppercase flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer select-none"
               title="Click or tap to scramble"
             >
               <span
