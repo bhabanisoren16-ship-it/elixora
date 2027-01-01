@@ -197,12 +197,6 @@ export default function EventDetails() {
                     </span>
                   </div>
                 </div>
-
-                {/* Compass marker */}
-                <div className="relative z-10 flex items-center gap-1.5 text-[10px] font-mono text-cyan-200 bg-white/[0.12] px-2 sm:px-2.5 py-1 rounded-lg border border-white/25 backdrop-blur-md font-bold shadow-sm shrink-0 whitespace-nowrap">
-                  <RealisticCompass className="w-3.5 h-3.5 shrink-0 drop-shadow-sm" />
-                  <span>{venueGateTag}</span>
-                </div>
               </div>
 
               {/* Navigation Pointers */}

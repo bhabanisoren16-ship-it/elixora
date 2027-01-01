@@ -2233,11 +2233,6 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                                       <div className="text-cyan-300 text-[10px] sm:text-xs font-mono font-bold tracking-wide mt-0.5">{scheduleDraft.venueCoordinates}</div>
                                     </div>
                                   </div>
-
-                                  <div className="relative z-10 flex items-center gap-1.5 text-[10px] font-mono text-cyan-200 bg-white/[0.12] px-2 py-1 rounded-lg border border-white/25 backdrop-blur-md font-bold shrink-0">
-                                    <RealisticCompass className="w-3.5 h-3.5 shrink-0 drop-shadow-sm" />
-                                    <span>{scheduleDraft.venueGateTag}</span>
-                                  </div>
                                 </div>
                               </div>
 
