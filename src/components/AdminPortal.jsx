@@ -39,6 +39,7 @@ import {
 import { adminStore } from '../utils/adminStore';
 import { soundController } from '../utils/audio';
 import { copyTextSafely } from '../utils/clipboard';
+import { safeExternalUrl, safeImageUrl } from '../utils/urlSafety';
 import { RealisticCalendar, RealisticClock, RealisticMapPin, RealisticCompass, RealisticNavigation } from './RealisticIcons';
 
 export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
@@ -2326,9 +2327,9 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                         </p>
                       </div>
 
-                      {settings.sheetsSpreadsheetUrl && (
+                      {safeExternalUrl(settings.sheetsSpreadsheetUrl, '') && (
                         <a
-                          href={settings.sheetsSpreadsheetUrl}
+                          href={safeExternalUrl(settings.sheetsSpreadsheetUrl, '')}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-all shadow-[0_0_15px_rgba(16,185,129,0.2)] shrink-0"
@@ -2521,8 +2522,9 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
       {/* MODAL 1: VIEW PAYMENT SCREENSHOT PROOF */}
       {/* ===================================================================== */}
       {selectedProof && (() => {
-        const photoUrl = selectedProof.screenshot || selectedProof.screenshotUrl || selectedProof['SCREENSHOT'] || selectedProof.photo || selectedProof.receipt_url || selectedProof['RECEIPT'];
-        const isSupabaseUrl = typeof photoUrl === 'string' && (photoUrl.includes('supabase.co') || photoUrl.startsWith('http'));
+        const rawPhotoUrl = selectedProof.screenshot || selectedProof.screenshotUrl || selectedProof['SCREENSHOT'] || selectedProof.photo || selectedProof.receipt_url || selectedProof['RECEIPT'];
+        const photoUrl = safeImageUrl(rawPhotoUrl);
+        const isSupabaseUrl = typeof photoUrl === 'string' && (photoUrl.includes('supabase.co') || photoUrl.startsWith('https://'));
 
         const handleDownload = async () => {
           if (!photoUrl) return;
@@ -2548,7 +2550,8 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
               URL.revokeObjectURL(objectUrl);
             }
           } catch (e) {
-            window.open(photoUrl, '_blank');
+            const safeFallbackUrl = safeExternalUrl(photoUrl, '');
+            if (safeFallbackUrl) window.open(safeFallbackUrl, '_blank', 'noopener,noreferrer');
           }
         };
 
@@ -2623,7 +2626,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                     </div>
                     {isSupabaseUrl && (
                       <p className="text-[10px] text-slate-400 mt-2 font-mono flex items-center gap-1 truncate max-w-full px-2">
-                        <span className="text-emerald-400">●</span> Supabase URL: <a href={photoUrl} target="_blank" rel="noreferrer" className="text-cyan-400 hover:underline truncate">{photoUrl}</a>
+                        <span className="text-emerald-400">●</span> Supabase URL: <a href={photoUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline truncate">{photoUrl}</a>
                       </p>
                     )}
                   </div>
@@ -3250,7 +3253,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
               <div className="space-y-3 text-slate-300">
                 <div className="flex gap-2">
                   <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 flex items-center justify-center font-bold text-[11px] shrink-0">1</span>
-                  <span>Open <a href="https://docs.google.com/spreadsheets/d/1K5EIJ0YWwLzctCVlQHbAu212kaiYvKIOB53HMm6RKLQ/edit?hl=en-GB&gid=0#gid=0" target="_blank" rel="noreferrer" className="text-cyan-400 underline font-bold">your ELIXORA Google Sheet</a> in your browser.</span>
+                  <span>Open <a href="https://docs.google.com/spreadsheets/d/1K5EIJ0YWwLzctCVlQHbAu212kaiYvKIOB53HMm6RKLQ/edit?hl=en-GB&gid=0#gid=0" target="_blank" rel="noopener noreferrer" className="text-cyan-400 underline font-bold">your ELIXORA Google Sheet</a> in your browser.</span>
                 </div>
 
                 <div className="flex gap-2">

@@ -26,6 +26,7 @@ import { soundController } from '../utils/audio';
 import { adminStore } from '../utils/adminStore';
 import { checkUtrAvailability } from '../services/supabaseService';
 import { copyTextSafely } from '../utils/clipboard';
+import { isValidRasterImageFile, safeImageUrl } from '../utils/urlSafety';
 import { scrollToTarget } from '../utils/smoothScroll';
 
 // Official authorized roster of registered seniors (Verified from official college roster)
@@ -494,13 +495,9 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
     if (e.target) e.target.value = '';
     if (!file) return;
 
-    // Security: Validate image format via MIME or extension for cross-browser / mobile support
-    const fileName = (file.name || '').toLowerCase();
-    const isValidImage = (file.type && file.type.startsWith('image/')) ||
-      /\.(jpe?g|png|webp|heic|heif|bmp|jfif)$/i.test(fileName);
-
-    if (!isValidImage) {
-      setErrors((prev) => ({ ...prev, screenshot: 'Invalid file format. Please attach an image receipt (JPG, PNG, or WEBP).' }));
+    // Security: Strictly allowlist raster image formats (blocks SVG/HTML/XML script uploads)
+    if (!isValidRasterImageFile(file)) {
+      setErrors((prev) => ({ ...prev, screenshot: 'Invalid file format. Please attach a raster image receipt (JPG, PNG, or WEBP).' }));
       return;
     }
 
@@ -536,21 +533,36 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
             soundController.playClick?.();
             setErrors((prev) => ({ ...prev, screenshot: null }));
           } catch (canvasErr) {
-            setScreenshotPreview(reader.result);
-            soundController.playClick?.();
-            setErrors((prev) => ({ ...prev, screenshot: null }));
+            const safeData = safeImageUrl(reader.result);
+            if (safeData) {
+              setScreenshotPreview(safeData);
+              soundController.playClick?.();
+              setErrors((prev) => ({ ...prev, screenshot: null }));
+            } else {
+              setErrors((prev) => ({ ...prev, screenshot: 'Could not process image safely. Please attach a JPG, PNG, or WEBP receipt.' }));
+            }
           }
         };
         img.onerror = () => {
-          setScreenshotPreview(reader.result);
-          soundController.playClick?.();
-          setErrors((prev) => ({ ...prev, screenshot: null }));
+          const safeData = safeImageUrl(reader.result);
+          if (safeData) {
+            setScreenshotPreview(safeData);
+            soundController.playClick?.();
+            setErrors((prev) => ({ ...prev, screenshot: null }));
+          } else {
+            setErrors((prev) => ({ ...prev, screenshot: 'Invalid or corrupted image file. Please attach a JPG, PNG, or WEBP receipt.' }));
+          }
         };
         img.src = reader.result;
       } catch (err) {
-        setScreenshotPreview(reader.result);
-        soundController.playClick?.();
-        setErrors((prev) => ({ ...prev, screenshot: null }));
+        const safeData = safeImageUrl(reader.result);
+        if (safeData) {
+          setScreenshotPreview(safeData);
+          soundController.playClick?.();
+          setErrors((prev) => ({ ...prev, screenshot: null }));
+        } else {
+          setErrors((prev) => ({ ...prev, screenshot: 'Invalid image file. Please attach a JPG, PNG, or WEBP receipt.' }));
+        }
       }
     };
     reader.readAsDataURL(file);

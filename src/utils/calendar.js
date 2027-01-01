@@ -26,6 +26,20 @@ export function getGoogleCalendarUrl(customDetails = null) {
   return `${base}&${params.toString()}`;
 }
 
+function escapeIcsText(val) {
+  return String(val ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .trim();
+}
+
+function sanitizeIcsDate(val, fallback) {
+  const clean = String(val ?? '').replace(/[^0-9TZ]/g, '');
+  return /^\d{8}T\d{6}Z?$/.test(clean) ? clean : fallback;
+}
+
 export function downloadIcsFile(customDetails = null) {
   const details = { ...EVENT_DETAILS, ...(customDetails || {}) };
   const icsData = [
@@ -35,11 +49,11 @@ export function downloadIcsFile(customDetails = null) {
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `SUMMARY:${details.title || EVENT_DETAILS.title}`,
-    `DESCRIPTION:${details.description || EVENT_DETAILS.description}`,
-    `LOCATION:${details.location || EVENT_DETAILS.location}`,
-    `DTSTART:${details.startDate || EVENT_DETAILS.startDate}`,
-    `DTEND:${details.endDate || EVENT_DETAILS.endDate}`,
+    `SUMMARY:${escapeIcsText(details.title || EVENT_DETAILS.title)}`,
+    `DESCRIPTION:${escapeIcsText(details.description || EVENT_DETAILS.description)}`,
+    `LOCATION:${escapeIcsText(details.location || EVENT_DETAILS.location)}`,
+    `DTSTART:${sanitizeIcsDate(details.startDate, EVENT_DETAILS.startDate)}`,
+    `DTEND:${sanitizeIcsDate(details.endDate, EVENT_DETAILS.endDate)}`,
     "STATUS:CONFIRMED",
     "END:VEVENT",
     "END:VCALENDAR"

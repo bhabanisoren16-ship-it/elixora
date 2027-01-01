@@ -210,7 +210,7 @@ BEGIN
   NEW.updated_at := NOW();
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path = public;
 
 DROP TRIGGER IF EXISTS trg_sync_registration_columns ON public.registrations;
 CREATE TRIGGER trg_sync_registration_columns
@@ -243,15 +243,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_reg_unique_active_roll
 CREATE OR REPLACE FUNCTION public.validate_registration_security()
 RETURNS TRIGGER AS $$
 BEGIN
-  -- Reject HTML/Script tags or dangerous URIs
+  -- Reject HTML/Script tags or dangerous URIs across all user-controlled text fields
   IF COALESCE(NEW."FULL NAME", '') ~* '<[^>]*>'
      OR COALESCE(NEW."STUDENT NAME", '') ~* '<[^>]*>'
-     OR COALESCE(NEW.senior_quote, '') ~* '<[^>]*>' THEN
+     OR COALESCE(NEW.student_name, '') ~* '<[^>]*>'
+     OR COALESCE(NEW.senior_quote, '') ~* '<[^>]*>'
+     OR COALESCE(NEW."BRANCH", '') ~* '<[^>]*>'
+     OR COALESCE(NEW."BATCH", '') ~* '<[^>]*>'
+     OR COALESCE(NEW."TICKET ID", '') ~* '<[^>]*>' THEN
     RAISE EXCEPTION 'Security Violation: HTML/script markup is not permitted in registration fields';
   END IF;
 
-  IF COALESCE(NEW."SCREENSHOT", '') ~* '^(javascript:|vbscript:|data:text/html|data:image/svg\+xml)' THEN
+  IF COALESCE(NEW."SCREENSHOT", '') ~* '^(javascript:|vbscript:|data:text/html|data:image/svg\+xml)'
+     OR COALESCE(NEW."PHOTO", '') ~* '^(javascript:|vbscript:|data:text/html|data:image/svg\+xml)' THEN
     RAISE EXCEPTION 'Security Violation: Unsupported or unsafe screenshot URI scheme';
+  END IF;
+
+  -- Validate status & diet enumerations
+  IF NEW."STATUS" IS NOT NULL AND upper(NEW."STATUS") NOT IN ('VERIFIED', 'PENDING', 'REJECTED') THEN
+    NEW."STATUS" := 'PENDING';
+    NEW.status := 'PENDING';
+  END IF;
+
+  IF NEW."FOOD" IS NOT NULL AND NEW."FOOD" NOT IN ('Veg', 'Non-Veg') THEN
+    NEW."FOOD" := 'Veg';
+    NEW."DIET" := 'Veg';
+    NEW.food := 'Veg';
+    NEW.diet := 'Veg';
   END IF;
 
   -- Enforce canonical ticket pricing floor
@@ -263,7 +281,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path = public;
 
 DROP TRIGGER IF EXISTS trg_validate_registration_security ON public.registrations;
 CREATE TRIGGER trg_validate_registration_security
@@ -315,11 +333,14 @@ CREATE POLICY "Allow public registration insert"
   TO anon, authenticated
   WITH CHECK (
     ("BRANCH" IS NULL OR "BRANCH" != 'DELETED') AND
+    COALESCE(attendance_marked, false) = false AND
     char_length(trim(COALESCE("STUDENT NAME", student_name, "FULL NAME", ''))) BETWEEN 2 AND 80 AND
     char_length(trim(COALESCE("ROLL NO", roll_no, "REGISTRATION", ''))) BETWEEN 4 AND 20 AND
     char_length(trim(COALESCE("UTR NO.", ''))) BETWEEN 6 AND 30 AND
     COALESCE(ticket_price, 399) >= 399 AND
-    COALESCE("FULL NAME", '') !~* '<[^>]*>'
+    COALESCE("FULL NAME", '') !~* '<[^>]*>' AND
+    COALESCE("STUDENT NAME", '') !~* '<[^>]*>' AND
+    COALESCE(senior_quote, '') !~* '<[^>]*>'
   );
 
 -- Restrict full-table SELECT, UPDATE, and DELETE strictly to backend service_role!
@@ -372,8 +393,7 @@ CREATE POLICY "Allow public upload of receipts"
   TO anon, authenticated
   WITH CHECK (
     bucket_id = 'receipts' AND
-    name !~ '\.\.' AND
-    lower(storage.extension(name)) IN ('jpg', 'jpeg', 'png', 'webp')
+    name ~ '^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$'
   );
 
 -- Remove public SELECT on storage.objects to prevent listing/enumerating all receipt filenames!

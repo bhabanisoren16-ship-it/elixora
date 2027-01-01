@@ -16,7 +16,10 @@ export default defineConfig(async ({ command }) => {
     server: {
       host: '0.0.0.0',
       port: 3000,
-      open: true
+      open: true,
+      fs: {
+        deny: ['.env', '.env.*', 'server/**', 'data/**', 'supabase_schema.sql', '.git/**']
+      }
     },
     build: {
       rollupOptions: {

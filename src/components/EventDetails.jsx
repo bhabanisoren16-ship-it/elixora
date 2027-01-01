@@ -4,6 +4,7 @@ import { RealisticCalendar, RealisticClock, RealisticMapPin, RealisticCompass, R
 import { EVENT_DETAILS, getGoogleCalendarUrl, downloadIcsFile } from '../utils/calendar';
 import { soundController } from '../utils/audio';
 import { adminStore } from '../utils/adminStore';
+import { safeExternalUrl } from '../utils/urlSafety';
 
 export default function EventDetails() {
   const [settings, setSettings] = useState(() => adminStore.getSettings());
@@ -34,7 +35,7 @@ export default function EventDetails() {
   const venueGateTag = settings.venueGateTag || 'NORTH GATE';
   const transitPoint1 = settings.transitPoint1 || 'Metro Line 3';
   const transitPoint2 = settings.transitPoint2 || 'Gate 2 Drop';
-  const venueMapsUrl = settings.venueMapsUrl || 'https://maps.google.com/?q=Tech+Campus+Grand+Arena';
+  const venueMapsUrl = safeExternalUrl(settings.venueMapsUrl, 'https://maps.google.com/?q=Tech+Campus+Grand+Arena');
 
   // Teaser copy for announcement lock
   const teaserBadge = settings.teaserBadge || 'OFFICIAL SCHEDULE & VENUE';

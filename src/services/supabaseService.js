@@ -679,7 +679,7 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
     // 3. Security: Check for UTR Replay / Hijacking across active registrations
     const utrAvailable = await checkUtrAvailability(cleanUtr, cleanRoll);
     if (!utrAvailable) {
-      console.error('[ELIXORA Security] Duplicate UTR detected for different roll number:', cleanUtr);
+      console.warn('[ELIXORA Security] Duplicate UTR rejected.');
       throw new Error('This UPI Reference / UTR Number has already been registered with another student pass.');
     }
 
@@ -808,7 +808,7 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
       });
     }
 
-    console.info('[ELIXORA Supabase] Successfully synced to Supabase Cloud in real time:', registration.fullName, cleanRoll);
+    console.info('[ELIXORA Supabase] Synced registration to cloud.');
     return mapRowToRegistration(resultData);
   } catch (err) {
     console.error('[ELIXORA Supabase] Real-time sync notice:', err.message || err);

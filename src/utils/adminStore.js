@@ -1,5 +1,6 @@
 // Central Store & State Manager for ELIXORA 2.0 Admin Portal
 import { EVENT_DETAILS } from './calendar.js';
+import { safeExternalUrl } from './urlSafety.js';
 import { isSupabaseConfigured } from '../lib/supabase.js';
 import { 
   saveRegistrationToSupabase, 
@@ -316,17 +317,25 @@ function isAdminAuthenticated() {
     const token = sessionStorage.getItem('elixora_admin_token') || localStorage.getItem('elixora_admin_token');
     if (auth !== 'AUTHORIZED_ADMIN' || !token) return false;
 
-    // Enforce 4-hour session timeout for non-remembered sessions
+    // Enforce absolute session timeout (4h standard, 24h max for remembered sessions)
     const isRemembered = localStorage.getItem(STORAGE_KEYS.AUTH) === 'AUTHORIZED_ADMIN';
-    if (!isRemembered) {
-      const loginAt = Number(sessionStorage.getItem('elixora_admin_login_at') || 0);
-      const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
-      if (loginAt && Date.now() - loginAt > FOUR_HOURS_MS) {
-        sessionStorage.removeItem(STORAGE_KEYS.AUTH);
-        sessionStorage.removeItem('elixora_admin_token');
-        sessionStorage.removeItem('elixora_admin_login_at');
-        return false;
+    const loginAt = Number(
+      (isRemembered ? localStorage.getItem('elixora_admin_login_at') : sessionStorage.getItem('elixora_admin_login_at')) ||
+      sessionStorage.getItem('elixora_admin_login_at') ||
+      localStorage.getItem('elixora_admin_login_at') ||
+      0
+    );
+    const maxAgeMs = isRemembered ? 24 * 60 * 60 * 1000 : 4 * 60 * 60 * 1000;
+    if (!loginAt || Date.now() - loginAt > maxAgeMs) {
+      sessionStorage.removeItem(STORAGE_KEYS.AUTH);
+      sessionStorage.removeItem('elixora_admin_token');
+      sessionStorage.removeItem('elixora_admin_login_at');
+      if (isRemembered) {
+        localStorage.removeItem(STORAGE_KEYS.AUTH);
+        localStorage.removeItem('elixora_admin_token');
+        localStorage.removeItem('elixora_admin_login_at');
       }
+      return false;
     }
     return true;
   } catch (e) {
@@ -508,18 +517,10 @@ function startRealTimeSync() {
     }
   }
 
-  // 3. Connect to authenticated Server-Sent Events (SSE) for local dev server
+  // 3. Connect to authenticated Server-Sent Events (SSE) using HttpOnly session cookie (never expose token in URL)
   try {
     if (typeof EventSource !== 'undefined') {
-      const adminToken =
-        sessionStorage.getItem('elixora_admin_token') ||
-        localStorage.getItem('elixora_admin_token') ||
-        '';
-      if (adminToken) {
-        sseConnection = new EventSource(`/api/events?adminKey=${encodeURIComponent(adminToken)}`);
-      } else {
-        sseConnection = null;
-      }
+      sseConnection = new EventSource('/api/events', { withCredentials: true });
 
       if (sseConnection) {
         sseConnection.addEventListener('new_registration', (e) => {
@@ -1045,7 +1046,17 @@ export const adminStore = {
   saveSettings(newSettings) {
     if (!isAdminAuthenticated()) return this.getSettings();
     const current = this.getSettings();
-    const updated = { ...current, ...newSettings };
+    const sanitized = { ...newSettings };
+    if ('venueMapsUrl' in sanitized && sanitized.venueMapsUrl) {
+      sanitized.venueMapsUrl = safeExternalUrl(sanitized.venueMapsUrl, current.venueMapsUrl || '');
+    }
+    if ('sheetsWebhookUrl' in sanitized && sanitized.sheetsWebhookUrl) {
+      sanitized.sheetsWebhookUrl = safeExternalUrl(sanitized.sheetsWebhookUrl, '');
+    }
+    if ('sheetsSpreadsheetUrl' in sanitized && sanitized.sheetsSpreadsheetUrl) {
+      sanitized.sheetsSpreadsheetUrl = safeExternalUrl(sanitized.sheetsSpreadsheetUrl, '');
+    }
+    const updated = { ...current, ...sanitized };
     safeSet(STORAGE_KEYS.SETTINGS, updated);
     return updated;
   },
@@ -1099,28 +1110,32 @@ export const adminStore = {
     const input = (pin || '').trim();
 
     const envPin = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ADMIN_PIN) || '';
-    const isValid =
-      (settings.adminPin && input === settings.adminPin) ||
-      (settings.backupPin && input === settings.backupPin) ||
-      (envPin && input === envPin) ||
-      input === 'ELIXORA2026' ||
-      input === 'ADMIN@ELX26';
+    const hasConfiguredPin = Boolean(envPin || (settings.adminPin && settings.adminPin !== 'ELIXORA2026'));
+    const isValid = hasConfiguredPin
+      ? (Boolean(envPin) && input === envPin) ||
+        (Boolean(settings.adminPin) && input === settings.adminPin) ||
+        (Boolean(settings.backupPin) && settings.backupPin !== 'ADMIN@ELX26' && input === settings.backupPin)
+      : input === 'ELIXORA2026' || input === 'ADMIN@ELX26';
 
     if (isValid) {
       try {
+        const nowStr = String(Date.now());
         // Reset failed attempt counter on success
         localStorage.removeItem('elixora_admin_lockout');
         sessionStorage.setItem(STORAGE_KEYS.AUTH, 'AUTHORIZED_ADMIN');
         sessionStorage.setItem('elixora_admin_token', input);
-        sessionStorage.setItem('elixora_admin_login_at', String(Date.now()));
+        sessionStorage.setItem('elixora_admin_login_at', nowStr);
         if (remember) {
           localStorage.setItem(STORAGE_KEYS.AUTH, 'AUTHORIZED_ADMIN');
           localStorage.setItem('elixora_admin_token', input);
+          localStorage.setItem('elixora_admin_login_at', nowStr);
         }
-        // Notify backend login endpoint for server-side audit & lockout reset
+        // Notify backend login endpoint to verify credentials, reset lockout, and set HttpOnly SSE session cookie
         fetch('/api/admin/login', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json', 'x-admin-key': input },
+          body: JSON.stringify({ remember: Boolean(remember) }),
         }).catch(() => {});
         startRealTimeSync();
       } catch (e) {}
@@ -1164,17 +1179,21 @@ export const adminStore = {
   logout() {
     try {
       stopRealTimeSync();
+      fetch('/api/admin/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
       sessionStorage.removeItem(STORAGE_KEYS.AUTH);
       sessionStorage.removeItem('elixora_admin_token');
+      sessionStorage.removeItem('elixora_admin_login_at');
       localStorage.removeItem(STORAGE_KEYS.AUTH);
       localStorage.removeItem('elixora_admin_token');
+      localStorage.removeItem('elixora_admin_login_at');
     } catch (e) {}
   },
 
   // 7. Real-Time Online Google Sheets / Excel Cloud Sync
   async syncToOnlineSheet(record) {
     const settings = this.getSettings();
-    const webhook = settings.sheetsWebhookUrl || (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SHEETS_WEBHOOK_URL) || '';
+    const rawWebhook = settings.sheetsWebhookUrl || (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SHEETS_WEBHOOK_URL) || '';
+    const webhook = safeExternalUrl(rawWebhook, '');
     if (!webhook) return false;
 
     try {
@@ -1193,17 +1212,15 @@ export const adminStore = {
         seniorQuote: record.seniorQuote || '',
       };
 
-      console.log('🔄 [ELIXORA Live Sync] Sending attendee to Google Sheets:', payload.fullName, payload.rollNo);
       await fetch(webhook, {
         method: 'POST',
         mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
-      console.log('✅ [ELIXORA Live Sync] Sync signal delivered to webhook.');
       return true;
     } catch (err) {
-      console.warn('⚠️ [ELIXORA Live Sync] Sync failed:', err);
+      console.warn('[ELIXORA Live Sync] Sync failed:', err.message);
       return false;
     }
   },
@@ -1242,7 +1259,7 @@ export const adminStore = {
     const safeCsvCell = (val) => {
       if (val === null || val === undefined) return '""';
       const str = String(val);
-      const safe = /^[=\+\-@\t\r]/.test(str) ? `'${str}` : str;
+      const safe = /^\s*[=\+\-@\t\r]/.test(str) ? `'${str}` : str;
       return `"${safe.replace(/"/g, '""')}"`;
     };
 

@@ -13,6 +13,7 @@ import {
   removeSSEClient,
   saveRegistrations,
 } from './db.js';
+import { isAllowedOrigin } from './security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,6 +48,7 @@ const router = express.Router();
 // SECURITY: SLIDING WINDOW RATE LIMITER & BRUTE-FORCE LOCKOUT
 // =========================================================================
 const rateLimitBuckets = new Map();
+const MAX_RATE_LIMIT_BUCKETS = 5000;
 
 function createRateLimiter({ windowMs, maxRequests, message }) {
   return function rateLimitMiddleware(req, res, next) {
@@ -57,6 +59,10 @@ function createRateLimiter({ windowMs, maxRequests, message }) {
 
     let bucket = rateLimitBuckets.get(key);
     if (!bucket || now - bucket.resetTime > windowMs) {
+      if (!bucket && rateLimitBuckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+        const oldestKey = rateLimitBuckets.keys().next().value;
+        if (oldestKey !== undefined) rateLimitBuckets.delete(oldestKey);
+      }
       bucket = { count: 0, resetTime: now };
       rateLimitBuckets.set(key, bucket);
     }
@@ -120,34 +126,95 @@ export const utrCheckLimiter = createRateLimiter({
 // Admin failed attempt tracking & brute-force lockout
 const adminAuthFailures = new Map();
 const MAX_ADMIN_FAILURES = 8;
+const MAX_AUTH_FAILURE_BUCKETS = 2000;
 const ADMIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minute lockout
+const ADMIN_SESSION_COOKIE = 'elx_admin_session';
+const ADMIN_SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
+let warnedDefaultAdminKeys = false;
+
+function getSessionSecret() {
+  return process.env.SESSION_SECRET || process.env.ADMIN_SECRET_KEY || process.env.ADMIN_PIN || crypto.createHash('sha256').update(process.cwd() + '_elx_fallback_secret').digest('hex');
+}
 
 function timingSafeCheck(userKey, validKey) {
   if (typeof userKey !== 'string' || typeof validKey !== 'string') return false;
-  const userBuf = Buffer.from(userKey);
-  const validBuf = Buffer.from(validKey);
-  if (userBuf.length !== validBuf.length) return false;
-  return crypto.timingSafeEqual(userBuf, validBuf);
+  // Hash both values to fixed 32-byte digests so length differences never leak via timing
+  const userHash = crypto.createHash('sha256').update(userKey).digest();
+  const validHash = crypto.createHash('sha256').update(validKey).digest();
+  return crypto.timingSafeEqual(userHash, validHash);
+}
+
+function parseCookies(cookieHeader) {
+  const out = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return out;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch (e) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function signAdminSessionCookie(ttlMs = ADMIN_SESSION_TTL_MS) {
+  const expiresAt = Date.now() + ttlMs;
+  const payload = String(expiresAt);
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminSessionCookie(cookieVal) {
+  if (!cookieVal || typeof cookieVal !== 'string') return false;
+  const parts = cookieVal.split('.');
+  if (parts.length !== 2) return false;
+  const [expStr, sigHex] = parts;
+  const expiresAt = Number(expStr);
+  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) return false;
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(expStr).digest('hex');
+  return timingSafeCheck(sigHex, expectedSig);
 }
 
 function getConfiguredAdminKeys() {
-  return [
+  const envKeys = [
     process.env.ADMIN_SECRET_KEY,
     process.env.ADMIN_PIN,
     process.env.BACKUP_PIN,
-    'ELIXORA2026',
-    'ADMIN@ELX26',
-  ].filter(Boolean);
+  ].filter((k) => typeof k === 'string' && k.trim().length > 0);
+
+  if (envKeys.length > 0) {
+    return envKeys;
+  }
+
+  if (!warnedDefaultAdminKeys) {
+    warnedDefaultAdminKeys = true;
+    console.warn('[ELIXORA Security] WARNING: No ADMIN_SECRET_KEY / ADMIN_PIN configured in environment. Using temporary fallback defaults — configure env vars immediately for production.');
+  }
+  return ['ELIXORA2026', 'ADMIN@ELX26'];
 }
 
 function isRequestAdminAuthorized(req) {
+  // 1. Check explicit Authorization / X-Admin-Key headers (never URL query strings)
   const providedKey =
     req.headers['x-admin-key'] ||
-    (req.headers['authorization'] ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : null) ||
-    req.query?.adminKey;
+    (req.headers['authorization'] ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : null);
   const cleanInput = (providedKey || '').trim();
-  if (!cleanInput) return false;
-  return getConfiguredAdminKeys().some((k) => timingSafeCheck(cleanInput, k.trim()));
+  if (cleanInput) {
+    return getConfiguredAdminKeys().some((k) => timingSafeCheck(cleanInput, k.trim()));
+  }
+
+  // 2. Check HttpOnly HMAC-signed admin session cookie (used safely by SSE EventSource & same-origin fetches)
+  const cookies = parseCookies(req.headers.cookie);
+  const sessionCookie = cookies[ADMIN_SESSION_COOKIE];
+  if (sessionCookie && verifyAdminSessionCookie(sessionCookie)) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -172,6 +239,10 @@ export function requireAdminAuth(req, res, next) {
   }
 
   if (!isRequestAdminAuthorized(req)) {
+    if (!failRecord && adminAuthFailures.size >= MAX_AUTH_FAILURE_BUCKETS) {
+      const oldestKey = adminAuthFailures.keys().next().value;
+      if (oldestKey !== undefined) adminAuthFailures.delete(oldestKey);
+    }
     const currentFails = failRecord ? failRecord.count + 1 : 1;
     adminAuthFailures.set(clientIp, {
       count: currentFails,
@@ -248,13 +319,34 @@ const SENIOR_ROSTER = {
 };
 
 /**
- * Server-Side Admin Login Verification (Timing-Safe + Brute-Force Lockout)
+ * Server-Side Admin Login Verification (Timing-Safe + Brute-Force Lockout + HttpOnly Session Cookie)
  */
 router.post('/admin/login', requireAdminAuth, (req, res) => {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const remember = Boolean(req.body?.remember);
+  const ttlMs = remember ? 24 * 60 * 60 * 1000 : ADMIN_SESSION_TTL_MS;
+  const maxAgeSec = Math.floor(ttlMs / 1000);
+  const cookieVal = signAdminSessionCookie(ttlMs);
+  res.setHeader(
+    'Set-Cookie',
+    `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(cookieVal)}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=${maxAgeSec}${isHttps ? '; Secure' : ''}`
+  );
   res.json({
     success: true,
     message: 'Administrator authenticated.',
   });
+});
+
+/**
+ * Clear Admin HttpOnly Session Cookie
+ */
+router.post('/admin/logout', (req, res) => {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader(
+    'Set-Cookie',
+    `${ADMIN_SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0${isHttps ? '; Secure' : ''}`
+  );
+  res.json({ success: true, message: 'Administrator signed out.' });
 });
 
 /**
@@ -536,8 +628,25 @@ async function checkUtrInSupabaseServer(cleanUtr, cleanRoll = '') {
   try {
     const { supaUrl, supaKey } = getSupabaseServerConfig();
     if (!supaUrl || !supaKey || !cleanUtr) return true;
+
+    // 1. Call zero-PII SECURITY DEFINER RPC first (works under locked-down RLS)
+    const rpcRes = await fetch(`${supaUrl}/rest/v1/rpc/check_utr_available`, {
+      method: 'POST',
+      headers: {
+        apikey: supaKey,
+        Authorization: `Bearer ${supaKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_utr: cleanUtr, p_roll: cleanRoll }),
+    });
+    if (rpcRes.ok) {
+      const rpcAvailable = await rpcRes.json();
+      if (typeof rpcAvailable === 'boolean') return rpcAvailable;
+    }
+
+    // 2. Fallback PostgREST query (no extra double quotes around column name)
     const res = await fetch(
-      `${supaUrl}/rest/v1/registrations?%22UTR%20NO.%22=eq.${encodeURIComponent(cleanUtr)}&or=(BRANCH.is.null,BRANCH.neq.DELETED)&select=REGISTRATION&limit=1`,
+      `${supaUrl}/rest/v1/registrations?${encodeURIComponent('UTR NO.')}=eq.${encodeURIComponent(cleanUtr)}&or=(BRANCH.is.null,BRANCH.neq.DELETED)&select=REGISTRATION&limit=1`,
       {
         headers: {
           apikey: supaKey,
@@ -824,8 +933,20 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
     const canonicalPrice = requestedSenior ? 600 : 399;
     const enforcedPrice = isCallerAdmin && Number(payload.ticketPrice) > 0 ? Number(payload.ticketPrice) : canonicalPrice;
 
+    // Security: Prevent overwriting another attendee's existing registration by roll number (non-admin)
+    if (!isCallerAdmin) {
+      const existingList = getRegistrations();
+      const existingByRoll = existingList.find((r) => (r.rollNo || '').trim().toUpperCase() === cleanRollNo);
+      if (existingByRoll) {
+        return res.status(409).json({
+          success: false,
+          error: 'A pass has already been registered for this Roll / Registration Number.',
+        });
+      }
+    }
+
     // Security: Enforce UTR replay protection against Supabase cloud if client didn't just upload
-    const { skipSupabaseSync, ...restPayload } = payload;
+    const skipSupabaseSync = Boolean(payload.skipSupabaseSync);
     if (!skipSupabaseSync) {
       const utrAvailable = await checkUtrInSupabaseServer(cleanUtr, cleanRollNo);
       if (!utrAvailable) {
@@ -837,28 +958,39 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
     }
 
     const safeScreenshot = sanitizeServerImage(payload.screenshot);
+    const cleanDiet = payload.diet === 'Non-Veg' || payload.food === 'Non-Veg' ? 'Non-Veg' : 'Veg';
+    const rawAdminStatus = sanitizeServerText(payload.status || 'VERIFIED', 20).toUpperCase();
+    const safeStatus = isCallerAdmin && ['VERIFIED', 'PENDING', 'REJECTED'].includes(rawAdminStatus) ? rawAdminStatus : 'VERIFIED';
 
+    // Strict field whitelist (prevents mass assignment of checkedIn, tier, role, ticketId, etc.)
     const sanitizedPayload = {
-      ...restPayload,
       fullName: cleanFullName,
       rollNo: cleanRollNo,
       utrNumber: cleanUtr,
       phone: cleanPhone,
+      email: sanitizeServerText(payload.email || '', 100),
+      branch: sanitizeServerText(payload.branch || 'Biotechnology', 50) || 'Biotechnology',
+      batch: sanitizeServerText(payload.batch || (requestedSenior ? "Batch of '25 • Senior" : "Batch of '26 • Fresher"), 50),
+      diet: cleanDiet,
+      food: cleanDiet,
       isSenior: requestedSenior,
       ticketPrice: enforcedPrice,
-      status: isCallerAdmin ? (payload.status || 'VERIFIED') : 'VERIFIED',
+      status: safeStatus,
       screenshot: safeScreenshot,
       seniorQuote: payload.seniorQuote ? sanitizeServerText(payload.seniorQuote, 300) : '',
+      ...(isCallerAdmin && payload.ticketId ? { ticketId: sanitizeServerText(payload.ticketId, 30) } : {}),
+      ...(isCallerAdmin && typeof payload.checkedIn === 'boolean' ? { checkedIn: payload.checkedIn } : {}),
+      ...(isCallerAdmin && payload.checkedInAt ? { checkedInAt: sanitizeServerText(payload.checkedInAt, 60) } : {}),
     };
 
-    const savedRecord = addRegistration(sanitizedPayload);
+    const savedRecord = addRegistration(sanitizedPayload, { allowOverwrite: isCallerAdmin });
     // Real-time server-side synchronization to Supabase Cloud (only if client didn't already confirm sync)
     if (!skipSupabaseSync) {
       syncToSupabaseDirect(savedRecord).catch((supaErr) => {
         console.warn('[ELIXORA Server] Background Supabase sync notice:', supaErr.message);
       });
     }
-    console.log(`[ELIXORA API] Saved registration securely: ${savedRecord.fullName} (${savedRecord.rollNo}) [${savedRecord.ticketId}]`);
+    console.log(`[ELIXORA API] Saved registration securely [${savedRecord.isSenior ? 'SENIOR' : 'FRESHER'}]`);
 
     res.status(201).json({
       success: true,
@@ -870,8 +1002,8 @@ router.post('/registrations', registrationSubmitLimiter, async (req, res) => {
     if (statusCode !== 500) {
       return res.status(statusCode).json({ success: false, error: err.message });
     }
-    console.error('[ELIXORA API] Error saving registration:', err);
-    res.status(500).json({ success: false, error: err.message });
+    console.error('[ELIXORA API] Error saving registration:', err.message);
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -891,15 +1023,36 @@ router.put('/registrations/:ticketId', requireAdminAuth, (req, res) => {
     const rawBody = req.body || {};
     const { skipSupabaseSync } = rawBody;
 
-    // Whitelist mutable fields to prevent prototype pollution or arbitrary field injection
+    // Whitelist & sanitize mutable fields to prevent prototype pollution, XSS, or arbitrary field injection
     const safeUpdates = {};
     for (const key of Object.keys(rawBody)) {
-      if (ALLOWED_ADMIN_UPDATE_FIELDS.has(key)) {
-        safeUpdates[key] = rawBody[key];
+      if (!ALLOWED_ADMIN_UPDATE_FIELDS.has(key)) continue;
+      const val = rawBody[key];
+      if (key === 'screenshot') {
+        safeUpdates.screenshot = sanitizeServerImage(val);
+      } else if (key === 'status') {
+        const s = sanitizeServerText(val, 20).toUpperCase();
+        if (['VERIFIED', 'PENDING', 'REJECTED'].includes(s)) safeUpdates.status = s;
+      } else if (key === 'diet' || key === 'food') {
+        const f = val === 'Non-Veg' ? 'Non-Veg' : 'Veg';
+        safeUpdates.diet = f;
+        safeUpdates.food = f;
+      } else if (key === 'isSenior' || key === 'checkedIn') {
+        safeUpdates[key] = Boolean(val);
+      } else if (key === 'ticketPrice') {
+        const price = Number(val);
+        if (Number.isFinite(price) && price >= 0 && price <= 100000) safeUpdates.ticketPrice = price;
+      } else if (key === 'rollNo') {
+        safeUpdates.rollNo = sanitizeServerText(val, 20).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      } else if (key === 'utrNumber') {
+        safeUpdates.utrNumber = sanitizeServerText(val, 40).replace(/[^a-zA-Z0-9]/g, '');
+      } else if (key === 'phone') {
+        safeUpdates.phone = sanitizeServerText(val, 15).replace(/[^0-9+]/g, '');
+      } else if (val === null) {
+        safeUpdates[key] = null;
+      } else {
+        safeUpdates[key] = sanitizeServerText(val, key === 'seniorQuote' || key === 'rejectionReason' ? 300 : 100);
       }
-    }
-    if ('screenshot' in safeUpdates) {
-      safeUpdates.screenshot = sanitizeServerImage(safeUpdates.screenshot);
     }
 
     const updated = updateRegistration(ticketId, safeUpdates);
@@ -988,13 +1141,19 @@ router.get('/stats', (req, res) => {
  * Real-Time Server-Sent Events (SSE) Stream (Protected: Admin Only to prevent PII leakage)
  */
 router.get('/events', requireAdminAuth, (req, res) => {
-  const origin = req.headers.origin || '*';
-  res.writeHead(200, {
+  const origin = req.headers.origin;
+  const headers = {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     'Connection': 'keep-alive',
-    'Access-Control-Allow-Origin': origin,
-  });
+    'X-Accel-Buffering': 'no',
+  };
+  if (origin && isAllowedOrigin(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Access-Control-Allow-Credentials'] = 'true';
+    headers['Vary'] = 'Origin';
+  }
+  res.writeHead(200, headers);
 
   addSSEClient(res);
 
@@ -1010,14 +1169,24 @@ router.get('/events', requireAdminAuth, (req, res) => {
  * Serve receipt images safely (Protected: Admin Only)
  */
 router.get('/receipts/:fileName', requireAdminAuth, (req, res) => {
-  const safeName = path.basename(req.params.fileName);
-  const filePath = path.join(RECEIPTS_DIR, safeName);
-
-  if (fs.existsSync(filePath)) {
-    res.sendFile(filePath);
-  } else {
-    res.status(404).json({ success: false, error: 'Receipt image not found' });
+  const safeName = path.basename(String(req.params.fileName || ''));
+  if (!/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i.test(safeName)) {
+    return res.status(400).json({ success: false, error: 'Invalid receipt filename' });
   }
+  const resolvedReceiptsDir = path.resolve(RECEIPTS_DIR);
+  const filePath = path.resolve(resolvedReceiptsDir, safeName);
+  if (!filePath.startsWith(resolvedReceiptsDir + path.sep)) {
+    return res.status(403).json({ success: false, error: 'Forbidden path' });
+  }
+
+  try {
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.sendFile(filePath);
+    }
+  } catch (e) {}
+  return res.status(404).json({ success: false, error: 'Receipt image not found' });
 });
 
 /**
@@ -1026,8 +1195,8 @@ router.get('/receipts/:fileName', requireAdminAuth, (req, res) => {
 function sanitizeCsvCell(val) {
   if (val === null || val === undefined) return '""';
   const str = String(val);
-  // Security: Prepend single quote if cell begins with =, +, -, @, tab, or carriage return
-  const safeStr = /^[=\+\-@\t\r]/.test(str) ? `'${str}` : str;
+  // Security: Prepend single quote if cell begins (even after leading whitespace) with =, +, -, @, tab, or CR
+  const safeStr = /^\s*[=\+\-@\t\r]/.test(str) ? `'${str}` : str;
   return `"${safeStr.replace(/"/g, '""')}"`;
 }
 
