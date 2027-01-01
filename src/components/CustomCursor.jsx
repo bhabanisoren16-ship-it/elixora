@@ -3,7 +3,8 @@ import React, { useEffect, useRef } from 'react';
 const SPARK_COLORS = ['#00e5ff', '#38bdf8', '#c084fc', '#f472b6', '#fbbf24'];
 const INTERACTIVE_SELECTOR =
   'a, button, [role="button"], [role="tab"], [role="menuitem"], .cursor-pointer, [data-h-ch], [data-scr], label';
-const TEXT_INPUT_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="file"]), textarea, [contenteditable="true"]';
+const TEXT_INPUT_SELECTOR =
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="file"]), textarea, [contenteditable="true"]';
 
 export default function CustomCursor() {
   const canvasRef = useRef(null);
@@ -43,22 +44,37 @@ export default function CustomCursor() {
     };
     resize();
 
-    let mouseX = -100;
-    let mouseY = -100;
-    let lastEmitX = -100;
-    let lastEmitY = -100;
-    let ringX = -100;
-    let ringY = -100;
+    let mouseX = -200;
+    let mouseY = -200;
+    let lastEmitX = -200;
+    let lastEmitY = -200;
+    let ringX = -200;
+    let ringY = -200;
     let isVisible = false;
     let isHovering = false;
     let isPressed = false;
     let isTextField = false;
     let isTabVisible = document.visibilityState === 'visible';
+    let hadCanvasDraw = false;
     let rafId = null;
 
     const sparks = [];
     const ripples = [];
-    const MAX_SPARKS = 55;
+    const MAX_SPARKS = 50;
+
+    const syncElementPositions = () => {
+      const ringScale = isPressed ? 0.78 : isHovering ? 1.5 : 1;
+      const dotScale = isPressed ? 1.4 : isHovering ? 0.6 : 1;
+      const showCursor = isVisible && !isTextField;
+
+      dot.style.opacity = showCursor ? '1' : '0';
+      dot.style.transform = `translate3d(${mouseX.toFixed(2)}px, ${mouseY.toFixed(2)}px, 0) scale(${dotScale})`;
+
+      ring.style.opacity = showCursor ? (isHovering ? '0.96' : '0.84') : '0';
+      ring.style.transform = `translate3d(${ringX.toFixed(2)}px, ${ringY.toFixed(2)}px, 0) scale(${ringScale})`;
+      ring.dataset.hover = isHovering ? 'true' : 'false';
+      ring.dataset.pressed = isPressed ? 'true' : 'false';
+    };
 
     const emitSparks = (x, y, count, speedScale = 1, burst = false) => {
       for (let i = 0; i < count; i++) {
@@ -68,15 +84,15 @@ export default function CustomCursor() {
         const angle = burst
           ? (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4
           : Math.random() * Math.PI * 2;
-        const speed = (burst ? 1.8 + Math.random() * 2.8 : 0.45 + Math.random() * 1.15) * speedScale;
+        const speed = (burst ? 1.8 + Math.random() * 2.6 : 0.4 + Math.random() * 1.1) * speedScale;
         sparks.push({
           x: x + (burst ? 0 : (Math.random() - 0.5) * 5),
           y: y + (burst ? 0 : (Math.random() - 0.5) * 5),
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed + (burst ? 0 : 0.15),
-          size: burst ? 1.8 + Math.random() * 2.2 : 1.2 + Math.random() * 1.8,
+          vy: Math.sin(angle) * speed + (burst ? 0 : 0.12),
+          size: burst ? 1.8 + Math.random() * 2.0 : 1.1 + Math.random() * 1.6,
           alpha: 0.95,
-          decay: burst ? 0.028 + Math.random() * 0.018 : 0.024 + Math.random() * 0.02,
+          decay: burst ? 0.03 + Math.random() * 0.018 : 0.025 + Math.random() * 0.02,
           color: SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)],
         });
       }
@@ -104,26 +120,30 @@ export default function CustomCursor() {
       mouseX = e.clientX;
       mouseY = e.clientY;
 
+      // On first entry, snap ring & dot immediately so it never flies in from (0,0)
       if (!isVisible) {
         isVisible = true;
         ringX = mouseX;
         ringY = mouseY;
         lastEmitX = mouseX;
         lastEmitY = mouseY;
+        updateElementState(e.target);
+        syncElementPositions();
+      } else {
+        updateElementState(e.target);
       }
 
       const dx = mouseX - lastEmitX;
       const dy = mouseY - lastEmitY;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 6) {
-        const count = Math.min(3, Math.max(1, Math.floor(dist / 12)));
-        emitSparks(mouseX, mouseY, count, Math.min(1.5, dist / 24), false);
+      if (dist > 7) {
+        const count = Math.min(3, Math.max(1, Math.floor(dist / 14)));
+        emitSparks(mouseX, mouseY, count, Math.min(1.4, dist / 26), false);
         lastEmitX = mouseX;
         lastEmitY = mouseY;
       }
 
-      updateElementState(e.target);
       ensureLoop();
     };
 
@@ -132,36 +152,57 @@ export default function CustomCursor() {
       isPressed = true;
       mouseX = e.clientX;
       mouseY = e.clientY;
-      isVisible = true;
+      if (!isVisible) {
+        isVisible = true;
+        ringX = mouseX;
+        ringY = mouseY;
+      }
+      updateElementState(e.target);
       emitSparks(mouseX, mouseY, 10, 1.0, true);
       ripples.push({
         x: mouseX,
         y: mouseY,
         radius: 10,
         maxRadius: 42,
-        alpha: 0.75,
+        alpha: 0.78,
       });
       ensureLoop();
     };
 
     const handlePointerUp = () => {
+      if (!isPressed) return;
       isPressed = false;
       ensureLoop();
     };
 
-    const handleMouseLeave = () => {
+    const handleCursorHide = () => {
       isVisible = false;
       isHovering = false;
       isPressed = false;
-      ensureLoop();
+      syncElementPositions();
+    };
+
+    // Keep hover/text-field state accurate when user scrolls with a stationary mouse
+    const handleScroll = () => {
+      if (!isVisible) return;
+      const el = document.elementFromPoint(mouseX, mouseY);
+      const prevHover = isHovering;
+      const prevText = isTextField;
+      updateElementState(el);
+      if (prevHover !== isHovering || prevText !== isTextField) {
+        ensureLoop();
+      }
     };
 
     const handleVisibilityChange = () => {
       isTabVisible = document.visibilityState === 'visible';
-      if (!isTabVisible && rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      } else if (isTabVisible) {
+      if (!isTabVisible) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        handleCursorHide();
+      } else {
         ensureLoop();
       }
     };
@@ -170,24 +211,23 @@ export default function CustomCursor() {
       rafId = null;
       if (!isTabVisible) return;
 
-      // Smooth spring-like lerp for outer neon ring
-      ringX += (mouseX - ringX) * 0.18;
-      ringY += (mouseY - ringY) * 0.18;
+      // Smooth exponential follow for outer neon ring
+      ringX += (mouseX - ringX) * 0.2;
+      ringY += (mouseY - ringY) * 0.2;
 
-      const ringScale = isPressed ? 0.78 : isHovering ? 1.55 : isTextField ? 0.45 : 1;
-      const dotScale = isPressed ? 1.45 : isHovering ? 0.55 : 1;
-      const showCursor = isVisible && !isTextField;
+      const distToMouse = Math.hypot(mouseX - ringX, mouseY - ringY);
+      const ringSettled = distToMouse < 0.35;
+      if (ringSettled) {
+        ringX = mouseX;
+        ringY = mouseY;
+      }
 
-      dot.style.opacity = showCursor ? '1' : '0';
-      dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%) scale(${dotScale})`;
+      syncElementPositions();
 
-      ring.style.opacity = showCursor ? (isHovering ? '0.95' : '0.8') : '0';
-      ring.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%) scale(${ringScale})`;
-      ring.dataset.hover = isHovering ? 'true' : 'false';
-      ring.dataset.pressed = isPressed ? 'true' : 'false';
-
-      // Clear & draw spark dots + click ripples
-      ctx.clearRect(0, 0, width, height);
+      // Clear & draw spark dots + dual-stroke click ripples (zero shadowBlur to prevent GPU flicker)
+      if (hadCanvasDraw || sparks.length > 0 || ripples.length > 0) {
+        ctx.clearRect(0, 0, width, height);
+      }
 
       if (ripples.length > 0) {
         let rw = 0;
@@ -196,15 +236,20 @@ export default function CustomCursor() {
           rp.radius += (rp.maxRadius - rp.radius) * 0.14;
           rp.alpha -= 0.04;
           if (rp.alpha > 0.02) {
-            ctx.save();
+            // Soft outer neon halo stroke
+            ctx.beginPath();
+            ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(192, 132, 252, ${(rp.alpha * 0.45).toFixed(3)})`;
+            ctx.lineWidth = 4.5;
+            ctx.stroke();
+
+            // Crisp cyan inner ring stroke
             ctx.beginPath();
             ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
             ctx.strokeStyle = `rgba(0, 229, 255, ${rp.alpha.toFixed(3)})`;
-            ctx.lineWidth = 1.6;
-            ctx.shadowColor = '#c084fc';
-            ctx.shadowBlur = 10;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
-            ctx.restore();
+
             ripples[rw++] = rp;
           }
         }
@@ -219,16 +264,16 @@ export default function CustomCursor() {
           const sp = sparks[i];
           sp.x += sp.vx;
           sp.y += sp.vy;
-          sp.vx *= 0.96;
-          sp.vy *= 0.96;
+          sp.vx *= 0.95;
+          sp.vy *= 0.95;
           sp.alpha -= sp.decay;
 
           if (sp.alpha > 0.02) {
             // Outer colored neon halo
             ctx.beginPath();
-            ctx.arc(sp.x, sp.y, sp.size * 2.1, 0, Math.PI * 2);
+            ctx.arc(sp.x, sp.y, sp.size * 2.0, 0, Math.PI * 2);
             ctx.fillStyle = sp.color;
-            ctx.globalAlpha = sp.alpha * 0.32;
+            ctx.globalAlpha = sp.alpha * 0.34;
             ctx.fill();
 
             // Bright crisp core dot
@@ -245,8 +290,9 @@ export default function CustomCursor() {
         ctx.restore();
       }
 
-      const ringSettled = Math.abs(mouseX - ringX) < 0.25 && Math.abs(mouseY - ringY) < 0.25;
-      if (!ringSettled || sparks.length > 0 || ripples.length > 0) {
+      hadCanvasDraw = sparks.length > 0 || ripples.length > 0;
+
+      if (!ringSettled || hadCanvasDraw) {
         rafId = requestAnimationFrame(render);
       }
     };
@@ -254,7 +300,10 @@ export default function CustomCursor() {
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
-    document.addEventListener('mouseleave', handleMouseLeave);
+    window.addEventListener('pointercancel', handlePointerUp, { passive: true });
+    window.addEventListener('blur', handleCursorHide);
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    document.addEventListener('mouseleave', handleCursorHide);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('resize', resize, { passive: true });
 
@@ -264,7 +313,10 @@ export default function CustomCursor() {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);
-      document.removeEventListener('mouseleave', handleMouseLeave);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('blur', handleCursorHide);
+      window.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('mouseleave', handleCursorHide);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('resize', resize);
     };

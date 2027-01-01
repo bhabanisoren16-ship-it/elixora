@@ -965,23 +965,18 @@ body.senior-portal-open nav {
 
 @media (hover: hover) and (pointer: fine) {
   html.has-custom-cursor,
-  html.has-custom-cursor body,
-  html.has-custom-cursor a,
-  html.has-custom-cursor button,
-  html.has-custom-cursor [role="button"],
-  html.has-custom-cursor label,
-  html.has-custom-cursor .cursor-pointer {
+  html.has-custom-cursor * {
     cursor: none !important;
   }
 
-  html.has-custom-cursor input,
+  html.has-custom-cursor input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="file"]),
   html.has-custom-cursor textarea,
   html.has-custom-cursor [contenteditable="true"] {
     cursor: text !important;
   }
 
   html.has-custom-cursor select {
-    cursor: pointer !important;
+    cursor: auto !important;
   }
 
   .custom-cursor-canvas {
@@ -992,6 +987,8 @@ body.senior-portal-open nav {
     display: block;
     width: 36px;
     height: 36px;
+    margin-left: -18px;
+    margin-top: -18px;
     border-radius: 9999px;
     opacity: 0;
     border: 1.8px solid rgba(0, 229, 255, 0.85);
@@ -1000,7 +997,7 @@ body.senior-portal-open nav {
       0 0 14px rgba(0, 229, 255, 0.65),
       0 0 26px rgba(192, 132, 252, 0.45),
       inset 0 0 10px rgba(0, 229, 255, 0.35);
-    transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    transition: opacity 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
     will-change: transform, opacity;
   }
 
@@ -1024,6 +1021,8 @@ body.senior-portal-open nav {
     display: block;
     width: 7px;
     height: 7px;
+    margin-left: -3.5px;
+    margin-top: -3.5px;
     border-radius: 9999px;
     opacity: 0;
     background: #ffffff;
@@ -1031,7 +1030,7 @@ body.senior-portal-open nav {
       0 0 8px #ffffff,
       0 0 16px rgba(0, 229, 255, 0.95),
       0 0 24px rgba(192, 132, 252, 0.75);
-    transition: opacity 0.18s ease;
+    transition: opacity 0.14s ease;
     will-change: transform, opacity;
   }
 }
