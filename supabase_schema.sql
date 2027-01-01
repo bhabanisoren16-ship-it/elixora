@@ -254,9 +254,14 @@ BEGIN
     RAISE EXCEPTION 'Security Violation: HTML/script markup is not permitted in registration fields';
   END IF;
 
-  IF COALESCE(NEW."SCREENSHOT", '') ~* '^(javascript:|vbscript:|data:text/html|data:image/svg\+xml)'
-     OR COALESCE(NEW."PHOTO", '') ~* '^(javascript:|vbscript:|data:text/html|data:image/svg\+xml)' THEN
+  IF trim(COALESCE(NEW."SCREENSHOT", '')) != ''
+     AND trim(NEW."SCREENSHOT") !~* '^(https://|/api/receipts/[a-zA-Z0-9._-]+$|data:image/(png|jpeg|jpg|webp);base64,)' THEN
     RAISE EXCEPTION 'Security Violation: Unsupported or unsafe screenshot URI scheme';
+  END IF;
+
+  IF trim(COALESCE(NEW."PHOTO", '')) != ''
+     AND trim(NEW."PHOTO") !~* '^(https://|/api/receipts/[a-zA-Z0-9._-]+$|data:image/(png|jpeg|jpg|webp);base64,)' THEN
+    RAISE EXCEPTION 'Security Violation: Unsupported or unsafe photo URI scheme';
   END IF;
 
   -- Validate status & diet enumerations
@@ -320,12 +325,18 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.check_utr_available(TEXT, TEXT) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.check_utr_available(TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_utr_available(TEXT, TEXT) TO anon, authenticated, service_role;
 
--- 9. Hardened Row Level Security (RLS) Policies
+-- 9. Hardened Row Level Security (RLS) & Least-Privilege Grants
 ALTER TABLE public.registrations ENABLE ROW LEVEL SECURITY;
 
--- Public registration submission ONLY (strictly validated; cannot insert DELETED rows or XSS)
+-- Enforce least-privilege table grants (public can INSERT only; reads/updates/deletes require service_role)
+REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.registrations FROM anon, authenticated;
+REVOKE SELECT ON TABLE public.registrations FROM anon, authenticated;
+GRANT INSERT ON TABLE public.registrations TO anon, authenticated;
+
+-- Public registration submission ONLY (strictly validated; cannot insert DELETED rows, forged attendance, or XSS)
 DROP POLICY IF EXISTS "Allow public registration insert" ON public.registrations;
 CREATE POLICY "Allow public registration insert"
   ON public.registrations
@@ -334,13 +345,17 @@ CREATE POLICY "Allow public registration insert"
   WITH CHECK (
     ("BRANCH" IS NULL OR "BRANCH" != 'DELETED') AND
     COALESCE(attendance_marked, false) = false AND
+    COALESCE("STATUS", status, 'VERIFIED') IN ('VERIFIED', 'PENDING') AND
     char_length(trim(COALESCE("STUDENT NAME", student_name, "FULL NAME", ''))) BETWEEN 2 AND 80 AND
     char_length(trim(COALESCE("ROLL NO", roll_no, "REGISTRATION", ''))) BETWEEN 4 AND 20 AND
     char_length(trim(COALESCE("UTR NO.", ''))) BETWEEN 6 AND 30 AND
     COALESCE(ticket_price, 399) >= 399 AND
     COALESCE("FULL NAME", '') !~* '<[^>]*>' AND
     COALESCE("STUDENT NAME", '') !~* '<[^>]*>' AND
-    COALESCE(senior_quote, '') !~* '<[^>]*>'
+    COALESCE(senior_quote, '') !~* '<[^>]*>' AND
+    COALESCE("BRANCH", '') !~* '<[^>]*>' AND
+    COALESCE("BATCH", '') !~* '<[^>]*>' AND
+    COALESCE("TICKET ID", '') !~* '<[^>]*>'
   );
 
 -- Restrict full-table SELECT, UPDATE, and DELETE strictly to backend service_role!
@@ -370,8 +385,19 @@ CREATE POLICY "Allow service_role delete on registrations"
   TO service_role
   USING (true);
 
--- 10. Realtime Publication
-ALTER PUBLICATION supabase_realtime ADD TABLE public.registrations;
+-- 10. Realtime Publication (idempotent so re-running migration never aborts before Storage policies)
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'registrations'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.registrations;
+  END IF;
+END $$;
 
 -- 11. Receipts Storage Bucket Configuration (Hardened: Anti-Enumeration & Anti-Overwrite)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -396,9 +422,11 @@ CREATE POLICY "Allow public upload of receipts"
     name ~ '^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$'
   );
 
--- Remove public SELECT on storage.objects to prevent listing/enumerating all receipt filenames!
+-- Remove any legacy public SELECT/UPDATE/DELETE policies on storage.objects (anti-enumeration & anti-overwrite)
 -- Public bucket direct URLs (/storage/v1/object/public/receipts/<uuid>.jpg) remain accessible with unguessable UUIDs.
 DROP POLICY IF EXISTS "Allow public viewing of receipts" ON storage.objects;
+DROP POLICY IF EXISTS "Allow public update of receipts" ON storage.objects;
+DROP POLICY IF EXISTS "Allow public delete of receipts" ON storage.objects;
 DROP POLICY IF EXISTS "Allow service_role manage receipts" ON storage.objects;
 CREATE POLICY "Allow service_role manage receipts"
   ON storage.objects

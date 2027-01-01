@@ -508,7 +508,8 @@ router.get('/registrations/:ticketId', ticketLookupLimiter, (req, res) => {
 // =========================================================================
 function getSupabaseServerConfig() {
   const supaUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://wpipjvudqumqwltrtrct.supabase.co';
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
+  // Never read a service role key from a VITE_* env var (VITE_* values are bundled into public client JS)
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const anonKey =
     process.env.VITE_SUPABASE_ANON_KEY ||
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndwaXBqdnVkcXVtcXdsdHJ0cmN0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0NzI4NTgsImV4cCI6MjEwODA0ODg1OH0.4MoZiaJIdXfMm48FTWawQ2T7m0UNri0WB4dPNILBZbM';
@@ -840,9 +841,9 @@ async function syncToSupabaseDirect(record) {
       const existing = await checkRes.json();
       if (Array.isArray(existing) && existing.length > 0) {
         const targetId = existing[0].id;
-        // Preserve existing Storage URL instead of overwriting with raw base64
+        // Preserve existing HTTPS Storage URL instead of overwriting with raw base64
         const existingPhoto = existing[0].SCREENSHOT;
-        if (existingPhoto && existingPhoto.startsWith('http') && row['SCREENSHOT'] && row['SCREENSHOT'].startsWith('data:')) {
+        if (existingPhoto && existingPhoto.startsWith('https://') && row['SCREENSHOT'] && row['SCREENSHOT'].startsWith('data:')) {
           row['SCREENSHOT'] = existingPhoto;
           row['PHOTO'] = existingPhoto;
         }

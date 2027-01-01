@@ -15,7 +15,33 @@ function isClientAdminSession() {
     const token =
       (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('elixora_admin_token')) ||
       (typeof localStorage !== 'undefined' && localStorage.getItem('elixora_admin_token'));
-    return Boolean(auth === 'AUTHORIZED_ADMIN' && token);
+    if (auth !== 'AUTHORIZED_ADMIN' || !token) return false;
+
+    const isRemembered =
+      typeof localStorage !== 'undefined' && localStorage.getItem('elixora_admin_auth_v3') === 'AUTHORIZED_ADMIN';
+    const loginAt = Number(
+      (isRemembered
+        ? (typeof localStorage !== 'undefined' && localStorage.getItem('elixora_admin_login_at'))
+        : (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('elixora_admin_login_at'))) ||
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('elixora_admin_login_at')) ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem('elixora_admin_login_at')) ||
+      0
+    );
+    const maxAgeMs = isRemembered ? 24 * 60 * 60 * 1000 : 4 * 60 * 60 * 1000;
+    if (!loginAt || Date.now() - loginAt > maxAgeMs) {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('elixora_admin_auth_v3');
+        sessionStorage.removeItem('elixora_admin_token');
+        sessionStorage.removeItem('elixora_admin_login_at');
+      }
+      if (isRemembered && typeof localStorage !== 'undefined') {
+        localStorage.removeItem('elixora_admin_auth_v3');
+        localStorage.removeItem('elixora_admin_token');
+        localStorage.removeItem('elixora_admin_login_at');
+      }
+      return false;
+    }
+    return true;
   } catch (e) {
     return false;
   }
@@ -450,8 +476,8 @@ export async function uploadReceipt(fileOrDataUrl, ticketOrRoll) {
     return typeof fileOrDataUrl === 'string' ? sanitizeImageSource(fileOrDataUrl) : null;
   }
 
-  // Already a validated remote URL -> skip re-upload
-  if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('http')) {
+  // Already a validated remote HTTPS URL -> skip re-upload
+  if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('https://')) {
     return sanitizeImageSource(fileOrDataUrl);
   }
 
@@ -547,7 +573,9 @@ async function findActiveRowId(client, identifier) {
   const cleanRoll = strId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   if (!cleanRoll) return null;
 
-  const { data: byReg } = await client
+  if (knownAnonSelectBlocked) return null;
+
+  const { data: byReg, error: regErr } = await client
     .from('registrations')
     .select('id')
     .eq('REGISTRATION', cleanRoll)
@@ -555,7 +583,14 @@ async function findActiveRowId(client, identifier) {
     .order('created_at', { ascending: false })
     .limit(1);
 
-  if (byReg && byReg.length > 0) return byReg[0].id;
+  if (regErr) {
+    if (regErr.code === '42501') {
+      knownAnonSelectBlocked = true;
+      return null;
+    }
+  } else if (byReg && byReg.length > 0) {
+    return byReg[0].id;
+  }
 
   if (hasSupabaseColumn('TICKET ID')) {
     const { data: byTicket, error } = await client
@@ -685,12 +720,12 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
 
     const row = mapRegistrationToRow({ ...registration, utrNumber: cleanUtr }, publicReceiptUrl, { isAdmin });
 
-    // 4. Find existing record only when authenticated admin or explicit UUID (anon RLS may restrict SELECT/UPDATE)
-    let existingId = (registration.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(registration.id)))
+    // 4. Only authenticated admins may look up / update an existing row (prevents non-admin UUID overwrite attempts)
+    let existingId = (isAdmin && registration.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(registration.id)))
       ? registration.id
       : null;
 
-    if (!existingId && !knownAnonSelectBlocked) {
+    if (isAdmin && !existingId && !knownAnonSelectBlocked) {
       const { data: existingByRoll, error: rollErr } = await client
         .from('registrations')
         .select('id')
@@ -811,6 +846,17 @@ export async function saveRegistrationToSupabase(registration, fileOrDataUrl = n
     console.info('[ELIXORA Supabase] Synced registration to cloud.');
     return mapRowToRegistration(resultData);
   } catch (err) {
+    // Mask internal Postgres index/constraint names on unique-key conflicts
+    if (err?.code === '23505') {
+      const detail = String(err?.message || '').toLowerCase();
+      if (detail.includes('utr')) {
+        throw new Error('This UPI Reference / UTR Number has already been registered with another student pass.');
+      }
+      if (detail.includes('roll') || detail.includes('registration')) {
+        throw new Error('A pass has already been registered for this Roll / Registration Number.');
+      }
+      throw new Error('A duplicate registration already exists.');
+    }
     console.error('[ELIXORA Supabase] Real-time sync notice:', err.message || err);
     throw err;
   }
@@ -982,9 +1028,10 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
       : (!targetId && typeof identifierOrTarget === 'string' ? identifierOrTarget : null);
     const cleanRoll = rawRoll ? String(rawRoll).replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase() : null;
 
-    const targetUtr = isTargetObj
+    const rawUtr = isTargetObj
       ? (identifierOrTarget.utrNumber || identifierOrTarget['UTR NO.'] || identifierOrTarget.utr)
       : null;
+    const targetUtr = rawUtr ? String(rawUtr).replace(/[^a-zA-Z0-9]/g, '').trim() : null;
 
     let hardDeleted = false;
 
@@ -992,7 +1039,7 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
       const { data, error } = await client.from('registrations').delete().eq('id', targetId).select('id');
       if (!error && data && data.length > 0) {
         hardDeleted = true;
-        console.info('[ELIXORA Supabase] Hard deleted registration row by UUID:', targetId);
+        console.info('[ELIXORA Supabase] Hard deleted registration row by ID.');
       }
     }
 
@@ -1000,7 +1047,7 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
       const { data, error } = await client.from('registrations').delete().eq('REGISTRATION', cleanRoll).select('id');
       if (!error && data && data.length > 0) {
         hardDeleted = true;
-        console.info('[ELIXORA Supabase] Hard deleted registration row by REGISTRATION:', cleanRoll);
+        console.info('[ELIXORA Supabase] Hard deleted registration row.');
       }
     }
 
@@ -1020,13 +1067,13 @@ export async function deleteRegistrationFromSupabase(identifierOrTarget) {
         const { error } = await client.from('registrations').update(softDeletePayload).eq('REGISTRATION', cleanRoll);
         if (!error) softSuccess = true;
       }
-      if (!softSuccess && targetUtr) {
-        const { error } = await client.from('registrations').update(softDeletePayload).eq('UTR NO.', String(targetUtr).trim());
+      if (!softSuccess && targetUtr && targetUtr.length >= 6) {
+        const { error } = await client.from('registrations').update(softDeletePayload).eq('UTR NO.', targetUtr);
         if (!error) softSuccess = true;
       }
 
       if (softSuccess) {
-        console.info('[ELIXORA Supabase] Soft deleted registration row cleanly:', cleanRoll || targetId);
+        console.info('[ELIXORA Supabase] Soft deleted registration row cleanly.');
       }
       return softSuccess;
     }
