@@ -7,6 +7,7 @@ import RegistrationPayment from './components/RegistrationPayment';
 import SeniorSection from './components/SeniorSection';
 import FloatingHomeButton from './components/FloatingHomeButton';
 import CinematicIntro from './components/CinematicIntro';
+import CustomCursor from './components/CustomCursor';
 import { SciFiOrbitalLoader, CelestialCurtain, initGlobalScrambleListener, initInnovisionScroll, refreshInnovisionScroll } from './innovission';
 import { pauseSmoothScroll, resumeSmoothScroll, scrollToTarget } from './utils/smoothScroll';
 
@@ -386,6 +387,9 @@ export default function App() {
 
       {/* 7. Quick Floating Back-to-Home Action */}
       <FloatingHomeButton />
+
+      {/* 8. Desktop Neon Ring & Spark Trail Custom Cursor */}
+      <CustomCursor />
 
     </div>
   );
