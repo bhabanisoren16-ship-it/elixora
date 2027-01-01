@@ -17,11 +17,3 @@ try {
   }
 } catch (e) {}
 window.scrollTo(0, 0);
-
-// Prevent accidental pinch-to-zoom on Safari gestures and desktop Ctrl+wheel without blocking native compositor touch scrolling
-document.addEventListener('gesturestart', function(e) { e.preventDefault(); }, { passive: false });
-document.addEventListener('gesturechange', function(e) { e.preventDefault(); }, { passive: false });
-document.addEventListener('gestureend', function(e) { e.preventDefault(); }, { passive: false });
-document.addEventListener('wheel', function(e) {
-  if (e.ctrlKey) { e.preventDefault(); }
-}, { passive: false });

@@ -7,6 +7,19 @@
  */
 
 let activeScrollAnimationId = null;
+let activeCancelHandler = null;
+
+function cancelActiveScrollAnimation() {
+  if (activeScrollAnimationId) {
+    cancelAnimationFrame(activeScrollAnimationId);
+    activeScrollAnimationId = null;
+  }
+  if (activeCancelHandler && typeof window !== 'undefined') {
+    window.removeEventListener('wheel', activeCancelHandler);
+    window.removeEventListener('touchstart', activeCancelHandler);
+    activeCancelHandler = null;
+  }
+}
 
 /**
  * High-precision easeInOutCubic deceleration curve for luxurious programmatic glides
@@ -21,10 +34,7 @@ function easeInOutCubic(t) {
 function animateWindowScroll(targetY, duration = 600) {
   if (typeof window === 'undefined') return;
 
-  if (activeScrollAnimationId) {
-    cancelAnimationFrame(activeScrollAnimationId);
-    activeScrollAnimationId = null;
-  }
+  cancelActiveScrollAnimation();
 
   const startY = window.pageYOffset || window.scrollY || 0;
   const distance = targetY - startY;
@@ -51,18 +61,13 @@ function animateWindowScroll(targetY, duration = 600) {
 
   const startTime = performance.now();
 
-  // Cancel animation if user manually scrolls or touches
-  const cancelOnUserInteraction = () => {
-    if (activeScrollAnimationId) {
-      cancelAnimationFrame(activeScrollAnimationId);
-      activeScrollAnimationId = null;
-    }
-    window.removeEventListener('wheel', cancelOnUserInteraction);
-    window.removeEventListener('touchstart', cancelOnUserInteraction);
+  // Cancel animation cleanly if user manually scrolls or touches
+  activeCancelHandler = () => {
+    cancelActiveScrollAnimation();
   };
 
-  window.addEventListener('wheel', cancelOnUserInteraction, { passive: true, once: true });
-  window.addEventListener('touchstart', cancelOnUserInteraction, { passive: true, once: true });
+  window.addEventListener('wheel', activeCancelHandler, { passive: true, once: true });
+  window.addEventListener('touchstart', activeCancelHandler, { passive: true, once: true });
 
   function step(currentTime) {
     const elapsed = currentTime - startTime;
@@ -74,9 +79,7 @@ function animateWindowScroll(targetY, duration = 600) {
     if (progress < 1) {
       activeScrollAnimationId = requestAnimationFrame(step);
     } else {
-      activeScrollAnimationId = null;
-      window.removeEventListener('wheel', cancelOnUserInteraction);
-      window.removeEventListener('touchstart', cancelOnUserInteraction);
+      cancelActiveScrollAnimation();
     }
   }
 

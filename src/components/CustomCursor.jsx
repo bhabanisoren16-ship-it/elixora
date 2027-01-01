@@ -57,6 +57,7 @@ export default function CustomCursor() {
     let isTabVisible = document.visibilityState === 'visible';
     let hadCanvasDraw = false;
     let rafId = null;
+    let scrollRafId = null;
 
     const sparks = [];
     const ripples = [];
@@ -182,16 +183,20 @@ export default function CustomCursor() {
       syncElementPositions();
     };
 
-    // Keep hover/text-field state accurate when user scrolls with a stationary mouse
+    // Keep hover/text-field state accurate when user scrolls with a stationary mouse (RAF-throttled)
     const handleScroll = () => {
-      if (!isVisible) return;
-      const el = document.elementFromPoint(mouseX, mouseY);
-      const prevHover = isHovering;
-      const prevText = isTextField;
-      updateElementState(el);
-      if (prevHover !== isHovering || prevText !== isTextField) {
-        ensureLoop();
-      }
+      if (!isVisible || scrollRafId) return;
+      scrollRafId = requestAnimationFrame(() => {
+        scrollRafId = null;
+        if (!isVisible) return;
+        const el = document.elementFromPoint(mouseX, mouseY);
+        const prevHover = isHovering;
+        const prevText = isTextField;
+        updateElementState(el);
+        if (prevHover !== isHovering || prevText !== isTextField) {
+          ensureLoop();
+        }
+      });
     };
 
     const handleVisibilityChange = () => {
@@ -310,6 +315,7 @@ export default function CustomCursor() {
     return () => {
       document.documentElement.classList.remove('has-custom-cursor');
       if (rafId) cancelAnimationFrame(rafId);
+      if (scrollRafId) cancelAnimationFrame(scrollRafId);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);

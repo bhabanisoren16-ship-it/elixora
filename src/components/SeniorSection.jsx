@@ -853,7 +853,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
         <div 
           id="senior-portal"
           data-lenis-prevent
-          className="fixed inset-0 z-[100] w-full h-full bg-obsidian-950 text-slate-100 flex flex-col overflow-y-auto overscroll-contain scroll-smooth senior-portal-scroll animate-in fade-in duration-300"
+          className="fixed inset-0 z-[100] w-full h-full bg-obsidian-950 text-slate-100 flex flex-col overflow-y-auto overscroll-contain senior-portal-scroll animate-in fade-in duration-300"
         >
           {/* Fullscreen Backdrop Poster Background with Ambient Cyber Lighting */}
           <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
