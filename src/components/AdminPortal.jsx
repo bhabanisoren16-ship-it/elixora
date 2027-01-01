@@ -40,7 +40,7 @@ import { adminStore } from '../utils/adminStore';
 import { soundController } from '../utils/audio';
 import { copyTextSafely } from '../utils/clipboard';
 import { safeExternalUrl, safeImageUrl } from '../utils/urlSafety';
-import { RealisticCalendar, RealisticClock, RealisticMapPin, RealisticCompass, RealisticNavigation, RealisticShieldCheck, RealisticUser, RealisticGraduationCap, RealisticCreditCard } from './RealisticIcons';
+import { RealisticCalendar, RealisticClock, RealisticMapPin, RealisticCompass, RealisticNavigation, RealisticShieldCheck, RealisticUser, RealisticGraduationCap, RealisticCreditCard, RealisticLock } from './RealisticIcons';
 
 export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
   // Authentication State
@@ -2276,63 +2276,74 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
               {/* TAB 5: PORTAL SETTINGS & LIVE BROADCAST NEXUS */}
               {/* ================================================================= */}
               {activeTab === 'settings' && (
-                <div className="space-y-6 max-w-3xl mx-auto">
+                <div className="space-y-4 max-w-4xl mx-auto">
                   
                   {/* Broadcast Banner Config */}
-                  <div className="p-5 rounded-2xl bg-obsidian-950/70 border border-white/10">
-                    <h3 className="font-outfit font-bold text-base text-white mb-1 flex items-center gap-2">
-                      <Megaphone className="w-4 h-4 text-cyan-400" />
-                      Live Website Broadcast Marquee
-                    </h3>
-                    <p className="text-xs text-slate-400 mb-4">
-                      Broadcast real-time announcements, urgent gate advisories, or artist schedule updates directly across the top banner of the website.
-                    </p>
+                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <div>
+                        <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
+                          <Megaphone className="w-4 h-4 text-cyan-400" />
+                          Website Broadcast
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Display a live announcement banner across the top of the website.
+                        </p>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${
+                        broadcastActiveDraft
+                          ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
+                          : 'bg-white/[0.04] border-white/[0.08] text-slate-400'
+                      }`}>
+                        {broadcastActiveDraft ? 'Active' : 'Muted'}
+                      </span>
+                    </div>
 
                     <div className="space-y-3">
                       <div>
-                        <label className="text-xs font-semibold text-slate-300 block mb-1">
+                        <label className="text-xs font-medium text-slate-300 block mb-1.5">
                           Announcement Message
                         </label>
                         <textarea
                           rows={2}
                           value={broadcastDraft}
                           onChange={(e) => setBroadcastDraft(e.target.value)}
-                          placeholder="e.g. ✨ Gates Open at 6:00 PM • Bring College ID • DJ VORTEX at 8:30 PM"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-obsidian-900 border border-white/10 text-white text-xs focus:outline-none focus:border-cyan-400"
+                          placeholder="e.g. Gates Open at 6:00 PM • Bring College ID"
+                          className="w-full px-3.5 py-2.5 rounded-lg bg-white/[0.04] border border-white/[0.09] text-white text-xs placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60 transition-colors resize-none"
                         />
                       </div>
 
-                      <div className="flex items-center justify-between pt-1">
-                        <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                      <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
+                        <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={broadcastActiveDraft}
                             onChange={(e) => setBroadcastActiveDraft(e.target.checked)}
-                            className="rounded border-slate-700 bg-obsidian-900 text-cyan-500 focus:ring-cyan-500/30"
+                            className="rounded border-white/20 bg-white/[0.05] text-cyan-500 focus:ring-cyan-500/30"
                           />
-                          <span>Show Announcement Bar on Website</span>
+                          <span>Show banner on website</span>
                         </label>
 
                         <button
                           onClick={handleSaveBroadcast}
-                          className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-obsidian-950 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                          className="px-4 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-obsidian-950 font-bold text-xs transition-colors cursor-pointer"
                         >
-                          Publish Broadcast
+                          Save Broadcast
                         </button>
                       </div>
                     </div>
                   </div>
 
                   {/* Live Google Sheets & Excel Cloud Integration */}
-                  <div className="p-5 rounded-2xl bg-obsidian-950/70 border border-emerald-500/40 shadow-[0_0_25px_rgba(16,185,129,0.1)]">
-                    <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
+                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
+                    <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.06] mb-4 flex-wrap">
                       <div>
-                        <h3 className="font-outfit font-bold text-base text-white flex items-center gap-2">
-                          <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
-                          <span>Google Sheets &amp; Excel Online Real-Time Sync</span>
+                        <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
+                          <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                          <span>Google Sheets &amp; Excel Sync</span>
                         </h3>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          Stores: Payment Time, Full Name, Registration No, Category, Amount Paid, Phone Number, Refreshment Preference (Veg/Non-Veg), UTR No, Ticket ID.
+                          Automatically append new registrations, payments, and food preferences to your spreadsheet.
                         </p>
                       </div>
 
@@ -2341,54 +2352,54 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                           href={safeExternalUrl(settings.sheetsSpreadsheetUrl, '')}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-all shadow-[0_0_15px_rgba(16,185,129,0.2)] shrink-0"
+                          className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Open Live Sheet</span>
+                          <span>Open Sheet</span>
                         </a>
                       )}
                     </div>
 
                     <div className="space-y-4 text-xs">
                       <div>
-                        <label className="block text-slate-300 font-semibold mb-1">
-                          Viewable Spreadsheet Link (Google Sheets or OneDrive Excel)
+                        <label className="block text-slate-300 font-medium mb-1.5">
+                          Spreadsheet URL
                         </label>
                         <input
                           type="url"
                           value={sheetsSpreadsheetDraft}
                           onChange={(e) => setSheetsSpreadsheetDraft(e.target.value)}
                           placeholder="https://docs.google.com/spreadsheets/d/your-sheet-id/edit"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-obsidian-900 border border-white/10 text-white text-xs font-mono focus:outline-none focus:border-emerald-400"
+                          className="w-full px-3.5 py-2.5 rounded-lg bg-white/[0.04] border border-white/[0.09] text-slate-100 text-xs font-mono placeholder:text-slate-500 focus:outline-none focus:border-emerald-400/60 transition-colors"
                         />
-                        <span className="text-[10px] text-slate-500 mt-1 block">
-                          Paste your online Google Sheets or Excel Online link here to easily view payments in 1 click.
+                        <span className="text-[11px] text-slate-500 mt-1 block">
+                          Direct link to open your Google Sheet or OneDrive Excel workbook.
                         </span>
                       </div>
 
                       <div>
-                        <label className="block text-slate-300 font-semibold mb-1">
-                          Google Apps Script Webhook URL (For Automatic Real-Time Row Appending)
+                        <label className="block text-slate-300 font-medium mb-1.5">
+                          Apps Script Webhook URL
                         </label>
                         <input
                           type="url"
                           value={sheetsWebhookDraft}
                           onChange={(e) => setSheetsWebhookDraft(e.target.value)}
                           placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-obsidian-900 border border-white/10 text-white text-xs font-mono focus:outline-none focus:border-emerald-400"
+                          className="w-full px-3.5 py-2.5 rounded-lg bg-white/[0.04] border border-white/[0.09] text-slate-100 text-xs font-mono placeholder:text-slate-500 focus:outline-none focus:border-emerald-400/60 transition-colors"
                         />
-                        <span className="text-[10px] text-slate-500 mt-1 block">
-                          Every new ticket generated from the Fresher or Senior checkout will automatically POST to this webhook URL.
+                        <span className="text-[11px] text-slate-500 mt-1 block">
+                          Receives automatic POST updates on every new ticket registration.
                         </span>
                       </div>
 
-                      <div className="pt-2 flex items-center justify-between flex-wrap gap-2">
+                      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between flex-wrap gap-3">
                         <button
                           type="button"
                           onClick={() => setShowScriptModal(true)}
-                          className="text-cyan-400 hover:text-cyan-300 underline font-semibold flex items-center gap-1 cursor-pointer"
+                          className="text-slate-400 hover:text-cyan-300 text-xs font-medium underline underline-offset-2 transition-colors cursor-pointer"
                         >
-                          <span>How to set up Google Sheets Webhook in 2 minutes (Click for Code)</span>
+                          View setup guide &amp; script
                         </button>
 
                         <div className="flex items-center gap-2">
@@ -2396,19 +2407,19 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                             type="button"
                             onClick={handleSyncAllToSheets}
                             disabled={isSyncingSheets || !sheetsWebhookDraft}
-                            className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40"
+                            className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.09] text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
                             title="Sends all current attendee records to your online sheet"
                           >
-                            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isSyncingSheets ? 'animate-spin' : ''}`} />
-                            <span>{isSyncingSheets ? 'Syncing...' : 'Sync All Records Now'}</span>
+                            <RefreshCw className={`w-3.5 h-3.5 text-slate-400 ${isSyncingSheets ? 'animate-spin' : ''}`} />
+                            <span>{isSyncingSheets ? 'Syncing...' : 'Sync All'}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={handleSaveSheetsConfig}
-                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-obsidian-950 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                            className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-obsidian-950 font-bold text-xs transition-colors cursor-pointer"
                           >
-                            Save Sheet Settings
+                            Save Settings
                           </button>
                         </div>
                       </div>
@@ -2416,105 +2427,111 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                   </div>
 
                   {/* Financial & Ticket Config */}
-                  <div className="p-5 rounded-2xl bg-obsidian-950/70 border border-white/10">
-                    <h3 className="font-outfit font-bold text-base text-white mb-1 flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-emerald-400" />
-                      Event Pricing &amp; Bank UPI Details
+                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
+                    <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
+                      <RealisticCreditCard className="w-5 h-5 shrink-0 drop-shadow-sm" />
+                      Pricing &amp; UPI Details
                     </h3>
-                    <p className="text-xs text-slate-400 mb-4">
-                      Parameters used for dynamic QR codes and checkout ledger.
+                    <p className="text-xs text-slate-400 mt-0.5 mb-4">
+                      Read-only parameters used for dynamic QR codes and checkout.
                     </p>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
                       <div>
-                        <label className="text-slate-400 block mb-1">Fresher VIP Ticket Price (INR)</label>
+                        <label className="text-slate-400 font-medium block mb-1.5">Fresher Pass (INR)</label>
                         <input
                           type="number"
                           value={settings.fresherPrice}
                           readOnly
-                          className="w-full px-3 py-2 rounded-xl bg-obsidian-900/60 border border-white/10 text-slate-300 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-slate-400 block mb-1">Senior VIP Ticket Price (INR)</label>
+                        <label className="text-slate-400 font-medium block mb-1.5">Senior VIP Pass (INR)</label>
                         <input
                           type="number"
                           value={settings.seniorPrice}
                           readOnly
-                          className="w-full px-3 py-2 rounded-xl bg-obsidian-900/60 border border-white/10 text-slate-300 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-slate-400 block mb-1">Receiving UPI VPA</label>
+                        <label className="text-slate-400 font-medium block mb-1.5">Receiving UPI ID</label>
                         <input
                           type="text"
                           value={settings.upiId}
                           readOnly
-                          className="w-full px-3 py-2 rounded-xl bg-obsidian-900/60 border border-white/10 text-slate-300 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-slate-400 block mb-1">Payee Name</label>
+                        <label className="text-slate-400 font-medium block mb-1.5">Payee Name</label>
                         <input
                           type="text"
                           value={settings.payeeName}
                           readOnly
-                          className="w-full px-3 py-2 rounded-xl bg-obsidian-900/60 border border-white/10 text-slate-300 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* Admin Security Passcode Info */}
-                  <div className="p-5 rounded-2xl bg-obsidian-950/70 border border-white/10">
-                    <h3 className="font-outfit font-bold text-base text-white mb-1 flex items-center gap-2">
-                      <Lock className="w-4 h-4 text-cyber-violet" />
-                      Portal Security Keys
-                    </h3>
-                    <p className="text-xs text-slate-400 mb-3">
-                      Authorized passkeys for ELIXORA administrator access.
-                    </p>
+                  {/* Security & Data Maintenance Row */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Admin Security Passcode Info */}
+                    <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08] flex flex-col justify-between gap-3">
+                      <div>
+                        <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
+                          <RealisticLock className="w-4 h-4 shrink-0 drop-shadow-sm" />
+                          Security Keys
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Passcodes are protected and managed via environment variables.
+                        </p>
+                      </div>
 
-                    <div className="flex items-center gap-3 text-xs font-mono">
-                      <span className="text-slate-400">Master Passcode:</span>
-                      <code className="px-2 py-1 rounded bg-black/40 border border-cyan-500/30 text-cyan-300 font-bold tracking-wider">
-                        •••••••• (Protected)
-                      </code>
-                      <span className="text-slate-500">•</span>
-                      <span className="text-slate-400">Emergency Backup:</span>
-                      <code className="px-2 py-1 rounded bg-black/40 border border-purple-500/30 text-purple-300 font-bold tracking-wider">
-                        •••••••• (Protected)
-                      </code>
+                      <div className="space-y-2 text-xs">
+                        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06]">
+                          <span className="text-slate-400">Master Passcode</span>
+                          <code className="text-slate-300 font-mono tracking-wider">••••••••</code>
+                        </div>
+                        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06]">
+                          <span className="text-slate-400">Backup Passcode</span>
+                          <code className="text-slate-300 font-mono tracking-wider">••••••••</code>
+                        </div>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Data Reset & Export */}
-                  <div className="p-5 rounded-2xl bg-obsidian-950/70 border border-rose-500/30">
-                    <h3 className="font-outfit font-bold text-base text-rose-300 mb-1 flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-rose-400" />
-                      Danger Zone &amp; Data Maintenance
-                    </h3>
-                    <p className="text-xs text-slate-400 mb-4">
-                      Restore default demo datasets or download full offline backup.
-                    </p>
+                    {/* Data Reset & Export */}
+                    <div className="p-5 rounded-xl bg-white/[0.025] border border-rose-500/20 flex flex-col justify-between gap-3">
+                      <div>
+                        <h3 className="font-outfit font-semibold text-sm text-rose-300 flex items-center gap-2">
+                          <AlertTriangle className="w-4 h-4 text-rose-400" />
+                          Data Maintenance
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Download an offline CSV backup or reset local demo records.
+                        </p>
+                      </div>
 
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <button
-                        onClick={() => adminStore.exportToCSV()}
-                        className="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 text-xs font-bold transition-all cursor-pointer"
-                      >
-                        Download Full CSV Backup
-                      </button>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={() => adminStore.exportToCSV()}
+                          className="px-3.5 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                        >
+                          Export Backup CSV
+                        </button>
 
-                      <button
-                        onClick={handleResetData}
-                        className="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold transition-all cursor-pointer"
-                      >
-                        Wipe All Attendee Data (Reset to 0)
-                      </button>
+                        <button
+                          onClick={handleResetData}
+                          className="px-3.5 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Wipe All Data
+                        </button>
+                      </div>
                     </div>
                   </div>
 
