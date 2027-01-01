@@ -715,67 +715,67 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
           /* ========================================================================= */
           <>
             {/* Top Navigation & Status Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-obsidian-950/70 backdrop-blur-md shrink-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/[0.07] bg-obsidian-950/65 backdrop-blur-md shrink-0">
               
               {/* Title & Live Status */}
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-cyan-400/35 via-obsidian-900 to-obsidian-950 p-[1.5px] border border-cyan-400/50 shadow-[0_6px_18px_rgba(0,0,0,0.55),0_0_14px_rgba(6,182,212,0.35),inset_0_1px_1px_rgba(255,255,255,0.35)]">
-                  <div className="w-full h-full bg-gradient-to-b from-obsidian-900 to-obsidian-950 rounded-[10px] flex items-center justify-center">
-                    <RealisticShieldCheck className="w-6 h-6 drop-shadow-[0_2px_4px_rgba(0,0,0,0.75)]" />
-                  </div>
+                <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/[0.1] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+                  <RealisticShieldCheck className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h1 className="font-outfit font-extrabold text-base sm:text-lg tracking-wide text-white">
-                      ELIXORA 2.0 <span className="text-cyan-400 text-xs font-mono font-normal">ADMIN NEXUS</span>
+                    <h1 className="font-outfit font-bold text-base sm:text-[17px] tracking-tight text-white">
+                      ELIXORA 2.0 <span className="text-slate-400 text-xs font-medium ml-0.5">Admin</span>
                     </h1>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-mono font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                      LIVE
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[10px] font-medium">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      Live
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
-                    <RealisticClock className="w-3.5 h-3.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)] shrink-0" />
+                  <p className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5 mt-0.5">
+                    <RealisticClock className="w-3 h-3 shrink-0 opacity-90" />
                     <span>{currentTime} IST</span>
-                    <span>•</span>
-                    <span className="text-cyan-300 font-semibold">{stats.total} Passes Issued</span>
+                    <span className="text-slate-600">•</span>
+                    <span className="text-slate-300">{stats.total} passes issued</span>
                   </p>
                 </div>
               </div>
 
-              {/* Action Buttons: Export, Add Pass, Reset, Logout, Close */}
-              <div className="flex items-center gap-2 flex-wrap">
+              {/* Action Buttons: Export, Sync, Add Pass, Reset, Logout, Close */}
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <button
                   onClick={() => adminStore.exportToCSV()}
-                  className="px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_10px_rgba(6,182,212,0.15)] cursor-pointer"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Export complete attendee manifest to CSV / Excel"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-slate-400" />
                   <span className="hidden sm:inline">Export CSV</span>
                 </button>
 
                 <button
                   onClick={handleSyncAllToSupabase}
                   disabled={isSyncingSupabase}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_10px_rgba(16,185,129,0.2)] cursor-pointer disabled:opacity-50"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   title="Update and sync all Admin Portal registrations directly to live Supabase database"
                 >
                   <Zap className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingSupabase ? 'animate-spin' : ''}`} />
-                  <span className="hidden sm:inline">{isSyncingSupabase ? 'Syncing...' : 'Sync Supabase'}</span>
+                  <span className="hidden sm:inline">{isSyncingSupabase ? 'Syncing...' : 'Sync'}</span>
                 </button>
 
                 <button
                   onClick={() => setIsAddPassOpen(true)}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-600 hover:from-cyan-400 hover:to-sky-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-neon-cyan cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-obsidian-950 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
                   title="Generate a manual VIP ticket for a walk-in or guest"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">New Pass</span>
                 </button>
 
+                <div className="hidden sm:block w-px h-5 bg-white/[0.08] mx-0.5" />
+
                 <button
                   onClick={handleResetData}
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-cyan-300 border border-white/10 transition-colors"
+                  className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
                   title="Reset to initial sample demo data"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -783,7 +783,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
 
                 <button
                   onClick={handleLogout}
-                  className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                  className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
                   title="Log out of Admin Portal"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -791,7 +791,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
 
                 <button
                   onClick={onClose}
-                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-colors"
+                  className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
                   title="Close Portal"
                 >
                   <X className="w-4 h-4" />
@@ -813,20 +813,20 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
             )}
 
             {/* Navigation Tabs Bar */}
-            <div className="flex items-center gap-1 sm:gap-2 px-4 sm:px-6 py-2 border-b border-white/10 bg-obsidian-950/40 overflow-x-auto no-scrollbar shrink-0">
+            <div className="flex items-center gap-1 px-4 sm:px-6 py-2 border-b border-white/[0.07] bg-obsidian-950/35 overflow-x-auto no-scrollbar shrink-0">
               {[
-                { id: 'overview', label: 'Overview & Stats', icon: RealisticUser, realistic: true, badge: null },
+                { id: 'overview', label: 'Overview', icon: RealisticUser, realistic: true, badge: null },
                 { id: 'registrations', label: 'Registrations', icon: Ticket, realistic: false, badge: registrations.length },
-                { id: 'roster', label: 'Senior VIP Roster', icon: RealisticGraduationCap, realistic: true, badge: Object.keys(roster).length },
+                { id: 'roster', label: 'Senior Roster', icon: RealisticGraduationCap, realistic: true, badge: Object.keys(roster).length },
                 { 
                   id: 'schedule', 
                   label: 'Schedule & Venue', 
                   icon: RealisticCalendar,
                   realistic: true,
-                  badge: settings.isDateVenueAnnounced ? 'UNLOCKED' : 'LOCKED',
+                  badge: settings.isDateVenueAnnounced ? 'Live' : 'Locked',
                   isUnlocked: Boolean(settings.isDateVenueAnnounced)
                 },
-                { id: 'settings', label: 'Broadcast & Config', icon: Settings, realistic: false, badge: null },
+                { id: 'settings', label: 'Config', icon: Settings, realistic: false, badge: null },
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -837,23 +837,23 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                       setActiveTab(tab.id);
                       soundController.playClick?.();
                     }}
-                    className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs sm:text-[13px] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                       isActive
-                        ? 'bg-gradient-to-b from-cyan-500/25 via-obsidian-900/90 to-cyber-violet/20 border border-cyan-400/60 text-cyan-200 font-bold shadow-[0_6px_16px_rgba(0,0,0,0.45),0_0_12px_rgba(6,182,212,0.28),inset_0_1px_1px_rgba(255,255,255,0.25)]'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
+                        ? 'bg-white/[0.09] text-white font-semibold border border-white/[0.12]'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border border-transparent font-medium'
                     }`}
                   >
-                    <Icon className={tab.realistic ? 'w-4 h-4 shrink-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]' : `w-4 h-4 ${isActive ? 'text-cyan-400' : 'text-slate-400'}`} />
+                    <Icon className={tab.realistic ? 'w-4 h-4 shrink-0 drop-shadow-sm' : `w-3.5 h-3.5 ${isActive ? 'text-cyan-300' : 'text-slate-400'}`} />
                     <span>{tab.label}</span>
                     {tab.badge !== null && (
-                      <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono leading-none ${
                         tab.id === 'schedule'
                           ? tab.isUnlocked
-                            ? 'bg-emerald-400 text-obsidian-950 shadow-[0_0_8px_rgba(52,211,153,0.5)]'
-                            : 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : 'bg-amber-500/15 text-amber-300'
                           : isActive
-                            ? 'bg-cyan-400 text-obsidian-950 font-bold'
-                            : 'bg-white/10 text-slate-300'
+                            ? 'bg-white/15 text-white'
+                            : 'bg-white/[0.06] text-slate-400'
                       }`}>
                         {tab.badge}
                       </span>
@@ -864,128 +864,125 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
             </div>
 
             {/* Main Tab Body Content Area (Scrollable) */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
               
               {/* ================================================================= */}
               {/* TAB 1: OVERVIEW & ANALYTICS */}
               {/* ================================================================= */}
               {activeTab === 'overview' && (
-                <div className="space-y-6">
+                <div className="space-y-5">
                   {/* Top Stats Cards Grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {/* 1. Total Revenue */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-b from-emerald-500/18 via-emerald-950/35 to-obsidian-950/90 border border-emerald-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
-                      <div className="flex items-center justify-between text-emerald-300 text-xs font-semibold mb-1.5">
+                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
+                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
                         <span>Total Revenue</span>
-                        <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
-                          <RealisticCreditCard className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
-                        </div>
+                        <RealisticCreditCard className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                      <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         ₹{stats.totalRevenue.toLocaleString('en-IN')}
                       </div>
-                      <p className="text-[10px] text-emerald-300/85 mt-1 font-mono">
+                      <p className="text-[11px] text-emerald-400/90 mt-1">
                         +₹{stats.pendingRevenue} in review
                       </p>
                     </div>
 
                     {/* 2. Total Registrations */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-b from-cyan-500/18 via-cyan-950/35 to-obsidian-950/90 border border-cyan-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
-                      <div className="flex items-center justify-between text-cyan-300 text-xs font-semibold mb-1.5">
+                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
+                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
                         <span>Total Passes</span>
-                        <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
-                          <RealisticUser className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
-                        </div>
+                        <RealisticUser className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                      <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         {stats.total}
                       </div>
-                      <p className="text-[10px] text-cyan-300/85 mt-1 font-mono">
+                      <p className="text-[11px] text-slate-400 mt-1">
                         {stats.freshers} Freshers • {stats.seniors} Seniors
                       </p>
                     </div>
 
                     {/* 3. Verified Passes */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-b from-sky-500/18 via-sky-950/35 to-obsidian-950/90 border border-sky-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
-                      <div className="flex items-center justify-between text-sky-300 text-xs font-semibold mb-1.5">
+                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
+                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
                         <span>Verified</span>
-                        <div className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
-                          <RealisticShieldCheck className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
-                        </div>
+                        <RealisticShieldCheck className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                      <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         {stats.verified}
                       </div>
-                      <p className="text-[10px] text-sky-300/85 mt-1 font-mono">
+                      <p className="text-[11px] text-sky-400/90 mt-1">
                         {Math.round((stats.verified / (stats.total || 1)) * 100)}% approval rate
                       </p>
                     </div>
 
                     {/* 4. Pending Review */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-b from-amber-500/18 via-amber-950/35 to-obsidian-950/90 border border-amber-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
-                      <div className="flex items-center justify-between text-amber-300 text-xs font-semibold mb-1.5">
+                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
+                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
                         <span>Pending UTR</span>
-                        <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
-                          <RealisticClock className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
-                        </div>
+                        <RealisticClock className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-amber-300 font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                      <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         {stats.pending}
                       </div>
-                      <p className="text-[10px] text-amber-300/85 mt-1 font-mono">
+                      <p className={`text-[11px] mt-1 ${stats.pending > 0 ? 'text-amber-400' : 'text-slate-400'}`}>
                         {stats.pending > 0 ? 'Requires attention' : 'All clear'}
                       </p>
                     </div>
 
                     {/* 5. Food Catering */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-b from-pink-500/18 via-pink-950/35 to-obsidian-950/90 border border-pink-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
-                      <div className="flex items-center justify-between text-pink-300 text-xs font-semibold mb-1.5">
+                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors col-span-2 sm:col-span-1">
+                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
                         <span>Food Count</span>
-                        <div className="w-7 h-7 rounded-lg bg-pink-500/15 border border-pink-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)] text-sm">
-                          🍽️
-                        </div>
+                        <span className="text-base leading-none" aria-hidden="true">🍽️</span>
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
-                        {stats.veg} <span className="text-xs text-slate-400 font-normal">Veg</span> / {stats.nonVeg} <span className="text-xs text-slate-400 font-normal">Non</span>
+                      <div className="text-2xl font-bold text-white font-outfit tracking-tight">
+                        {stats.veg}<span className="text-xs text-slate-400 font-normal ml-1 mr-2">Veg</span>
+                        {stats.nonVeg}<span className="text-xs text-slate-400 font-normal ml-1">Non</span>
                       </div>
-                      <p className="text-[10px] text-pink-300/85 mt-1 font-mono">
+                      <p className="text-[11px] text-slate-400 mt-1">
                         Catering headcount
                       </p>
                     </div>
                   </div>
 
                   {/* Mid Row: Broadcast & Capacity Preview */}
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Left: Broadcast & Status Panel */}
-                    <div className="lg:col-span-2 p-5 rounded-2xl bg-obsidian-950/60 border border-white/10 flex flex-col justify-between space-y-3">
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+                    {/* Left: Controls & Live Status */}
+                    <div className="lg:col-span-2 p-5 rounded-xl bg-white/[0.025] border border-white/[0.08] flex flex-col justify-center gap-3">
+                      <h3 className="font-outfit font-semibold text-sm text-white mb-0.5">Live Controls</h3>
+
                       {/* Live Broadcast Notice Preview */}
-                      <div className="p-3.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 overflow-hidden">
+                      <div className="p-3.5 rounded-lg bg-white/[0.03] border border-white/[0.07] flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <Megaphone className="w-4 h-4 text-cyan-400 shrink-0" />
-                          <div className="text-xs text-cyan-200 truncate">
-                            <span className="font-bold text-cyan-300 mr-2">LIVE WEBSITE BROADCAST:</span>
-                            {settings.broadcastActive ? settings.broadcastMessage : '(Broadcast currently muted)'}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-200">Website Broadcast</div>
+                            <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                              {settings.broadcastActive ? settings.broadcastMessage : 'Currently muted'}
+                            </div>
                           </div>
                         </div>
                         <button
                           onClick={() => setActiveTab('settings')}
-                          className="text-xs text-cyan-300 hover:text-white font-semibold underline shrink-0 cursor-pointer"
+                          className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-200 font-medium transition-colors shrink-0 cursor-pointer"
                         >
                           Edit
                         </button>
                       </div>
 
                       {/* Live Schedule & Venue Status Ribbon */}
-                      <div className="p-3.5 rounded-xl bg-obsidian-900/70 border border-white/10 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 overflow-hidden">
+                      <div className="p-3.5 rounded-lg bg-white/[0.03] border border-white/[0.07] flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <RealisticCalendar className="w-5 h-5 shrink-0 drop-shadow-sm" />
-                          <div className="text-xs text-slate-200 truncate">
-                            <span className="font-bold text-white mr-2">SCHEDULE &amp; VENUE STATUS:</span>
-                            {settings.isDateVenueAnnounced ? (
-                              <span className="text-emerald-300 font-medium">Publicly Unlocked • {settings.eventHumanDate || 'Sat, Oct 24'} • {settings.venueTitle || 'Grand Aurora Arena'}</span>
-                            ) : (
-                              <span className="text-amber-300 font-medium">Locked Behind Teaser Screen ("Yet to be announced")</span>
-                            )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-200">Schedule &amp; Venue</div>
+                            <div className="text-[11px] truncate mt-0.5">
+                              {settings.isDateVenueAnnounced ? (
+                                <span className="text-emerald-400">Unlocked • {settings.eventHumanDate || 'Sat, Oct 24'} • {settings.venueTitle || 'Grand Aurora Arena'}</span>
+                              ) : (
+                                <span className="text-amber-400/90">Locked behind teaser (&quot;Yet to be announced&quot;)</span>
+                              )}
+                            </div>
                           </div>
                         </div>
                         <button
@@ -993,81 +990,81 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                             setActiveTab('schedule');
                             soundController.playClick?.();
                           }}
-                          className="text-xs text-cyan-300 hover:text-white font-semibold underline shrink-0 cursor-pointer"
+                          className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-200 font-medium transition-colors shrink-0 cursor-pointer"
                         >
-                          Manage Blueprint
+                          Manage
                         </button>
                       </div>
                     </div>
 
                     {/* Right: Progress & Capacity Card */}
-                    <div className="p-5 rounded-2xl bg-obsidian-950/60 border border-white/10 flex flex-col justify-between">
-                      <div>
-                        <h3 className="font-outfit font-bold text-base text-white mb-3 flex items-center gap-2">
-                          <SlidersHorizontal className="w-4 h-4 text-cyber-violet" />
-                          Ballroom Capacity Gauge
+                    <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08] flex flex-col justify-between gap-4">
+                      <div className="space-y-4">
+                        <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
+                          <SlidersHorizontal className="w-4 h-4 text-slate-400" />
+                          Capacity Overview
                         </h3>
                         
                         {/* Attendance Progress Bar */}
-                        <div className="space-y-2 mb-4">
+                        <div className="space-y-1.5">
                           <div className="flex justify-between text-xs">
-                            <span className="text-slate-400">Gate Check-in Ratio</span>
-                            <span className="text-cyan-300 font-mono font-bold">
-                              {stats.checkedIn} / {stats.total} ({Math.round((stats.checkedIn / (stats.total || 1)) * 100)}%)
+                            <span className="text-slate-400">Gate Check-in</span>
+                            <span className="text-slate-200 font-mono">
+                              {stats.checkedIn}/{stats.total} ({Math.round((stats.checkedIn / (stats.total || 1)) * 100)}%)
                             </span>
                           </div>
-                          <div className="w-full h-2.5 bg-obsidian-900 rounded-full overflow-hidden border border-white/10">
+                          <div className="w-full h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
                             <div 
-                              className="h-full bg-gradient-to-r from-cyan-400 to-cyber-violet rounded-full transition-all duration-500"
+                              className="h-full bg-cyan-400 rounded-full transition-all duration-500"
                               style={{ width: `${Math.min(100, Math.round((stats.checkedIn / (stats.total || 1)) * 100))}%` }}
                             />
                           </div>
                         </div>
 
                         {/* Payment Verification Progress Bar */}
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                           <div className="flex justify-between text-xs">
-                            <span className="text-slate-400">Payment Verification Rate</span>
-                            <span className="text-emerald-300 font-mono font-bold">
-                              {stats.verified} / {stats.total} ({Math.round((stats.verified / (stats.total || 1)) * 100)}%)
+                            <span className="text-slate-400">Verified Payments</span>
+                            <span className="text-slate-200 font-mono">
+                              {stats.verified}/{stats.total} ({Math.round((stats.verified / (stats.total || 1)) * 100)}%)
                             </span>
                           </div>
-                          <div className="w-full h-2.5 bg-obsidian-900 rounded-full overflow-hidden border border-white/10">
+                          <div className="w-full h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
                             <div 
-                              className="h-full bg-gradient-to-r from-emerald-400 to-sky-400 rounded-full transition-all duration-500"
+                              className="h-full bg-emerald-400 rounded-full transition-all duration-500"
                               style={{ width: `${Math.min(100, Math.round((stats.verified / (stats.total || 1)) * 100))}%` }}
                             />
                           </div>
                         </div>
                       </div>
 
-                      <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-                        <span>Target Arena Cap: <strong>250 Guests</strong></span>
-                        <span className="text-cyan-400 font-mono font-bold">{Math.round((stats.total / 250) * 100)}% Booked</span>
+                      <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
+                        <span>Capacity: <span className="text-slate-200 font-medium">250 Guests</span></span>
+                        <span className="text-cyan-400 font-mono">{Math.round((stats.total / 250) * 100)}% booked</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Recent Registrations Table Snapshot */}
-                  <div className="p-5 rounded-2xl bg-obsidian-950/60 border border-white/10">
+                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
                     <div className="flex items-center justify-between mb-4">
                       <div>
-                        <h3 className="font-outfit font-bold text-base text-white">Recent Guest Registrations</h3>
-                        <p className="text-xs text-slate-400">Latest ticket mints across Freshers and Seniors</p>
+                        <h3 className="font-outfit font-semibold text-sm text-white">Recent Registrations</h3>
+                        <p className="text-xs text-slate-400 mt-0.5">Latest passes across Freshers and Seniors</p>
                       </div>
                       <button
                         onClick={() => setActiveTab('registrations')}
-                        className="text-xs text-cyan-400 hover:text-cyan-300 font-semibold flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-200 font-medium flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span>View All ({registrations.length})</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <span>View all ({registrations.length})</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                       </button>
                     </div>
 
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs font-outfit">
                         <thead>
-                          <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                          <tr className="border-b border-white/[0.07] text-slate-500 uppercase tracking-wider text-[10px] font-semibold">
                             <th className="py-2.5 px-3">Student Name</th>
                             <th className="py-2.5 px-3">Roll No</th>
                             <th className="py-2.5 px-3">Category</th>
