@@ -603,18 +603,18 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
 
   return (
     <div 
-      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-obsidian-950/95 backdrop-blur-2xl overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-[#060b18]/92 backdrop-blur-2xl overflow-y-auto animate-in fade-in duration-200"
       data-lenis-prevent
     >
-      {/* Background Neon Grid Ambience */}
-      <div className="absolute inset-0 pointer-events-none opacity-20">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-cyan-500/30 rounded-full blur-[120px]" />
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-purple-600/30 rounded-full blur-[120px]" />
-        <div className="w-full h-full bg-[radial-gradient(#00f2fe_1px,transparent_1px)] [background-size:24px_24px] opacity-15" />
+      {/* Subtle Ambient Midnight Aurora */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute -top-32 -left-24 w-[32rem] h-[32rem] bg-sky-500/18 rounded-full blur-[130px]" />
+        <div className="absolute -bottom-32 -right-24 w-[34rem] h-[34rem] bg-indigo-500/20 rounded-full blur-[130px]" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[40rem] h-[24rem] bg-cyan-500/[0.06] rounded-full blur-[140px]" />
       </div>
 
       {/* Main Container */}
-      <div className="relative w-full max-w-7xl h-[95vh] max-h-[920px] bg-obsidian-900/90 border border-cyan-500/30 rounded-2xl sm:rounded-3xl shadow-[0_0_50px_rgba(0,0,0,0.9),0_0_30px_rgba(6,182,212,0.2)] flex flex-col overflow-hidden text-slate-100">
+      <div className="relative w-full max-w-7xl h-[95vh] max-h-[920px] bg-gradient-to-br from-[#101a2e] via-[#131f38] to-[#0c1426] border border-white/[0.12] rounded-2xl sm:rounded-3xl shadow-[0_28px_80px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] flex flex-col overflow-hidden text-slate-100">
         
         {/* ========================================================================= */}
         {/* CASE A: ADMIN NOT AUTHENTICATED -> RENDER CYBER SECURITY GATEWAY */}
@@ -715,7 +715,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
           /* ========================================================================= */
           <>
             {/* Top Navigation & Status Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/[0.07] bg-obsidian-950/65 backdrop-blur-md shrink-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/[0.08] bg-[#0b1324]/70 backdrop-blur-md shrink-0">
               
               {/* Title & Live Status */}
               <div className="flex items-center gap-3">
@@ -813,7 +813,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
             )}
 
             {/* Navigation Tabs Bar */}
-            <div className="flex items-center gap-1 px-4 sm:px-6 py-2 border-b border-white/[0.07] bg-obsidian-950/35 overflow-x-auto no-scrollbar shrink-0">
+            <div className="flex items-center gap-1 px-4 sm:px-6 py-2 border-b border-white/[0.08] bg-[#0d172b]/55 overflow-x-auto no-scrollbar shrink-0">
               {[
                 { id: 'overview', label: 'Overview', icon: RealisticUser, realistic: true, badge: null },
                 { id: 'registrations', label: 'Registrations', icon: Ticket, realistic: false, badge: registrations.length },
