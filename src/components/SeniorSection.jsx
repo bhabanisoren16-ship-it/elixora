@@ -20,7 +20,7 @@ import {
   X, 
   Shirt 
 } from 'lucide-react';
-import { RealisticLock, RealisticShieldCheck, RealisticKey, RealisticUser, RealisticCreditCard, RealisticUpload } from './RealisticIcons';
+import { RealisticLock, RealisticShieldCheck, RealisticKey, RealisticUser, RealisticCreditCard, RealisticUpload, RealisticHome } from './RealisticIcons';
 import { EVENT_DETAILS } from '../utils/calendar';
 import { soundController } from '../utils/audio';
 import { adminStore } from '../utils/adminStore';
@@ -1463,7 +1463,7 @@ export default function SeniorSection({ onPassGenerated, onPortalToggle }) {
                 className="group flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-full bg-obsidian-950/90 hover:bg-obsidian-900 border border-cyan-400/60 hover:border-cyan-300 text-cyan-200 hover:text-white shadow-[0_10px_30px_rgba(0,0,0,0.9),0_0_20px_rgba(6,182,212,0.4)] backdrop-blur-xl text-xs font-outfit font-extrabold tracking-wide transition-all hover:scale-105 active:scale-95 cursor-pointer"
                 title="Return to Festival Home Page"
               >
-                <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300 group-hover:-translate-x-0.5 transition-transform" />
+                <RealisticHome className="w-4 h-4 sm:w-[18px] sm:h-[18px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] group-hover:scale-110 transition-transform" />
                 <span>Home Page</span>
               </button>
             </div>
