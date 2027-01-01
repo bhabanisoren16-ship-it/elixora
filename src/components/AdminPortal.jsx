@@ -612,14 +612,14 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
         <img
           src={desktopBg}
           alt=""
-          className="w-full h-full object-cover object-center filter blur-[14px] scale-105 brightness-[0.34] contrast-[1.15] saturate-[1.2]"
+          className="w-full h-full object-cover object-center filter blur-[14px] scale-105 brightness-[0.30] contrast-[1.15] saturate-[1.15]"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#040508]/80 via-[#070a14]/65 to-[#040508]/88" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(4,5,8,0.68)_100%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#040508]/82 via-[#060913]/72 to-[#040508]/90" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(4,5,8,0.72)_100%)]" />
       </div>
 
       {/* Main Frosted Glass Container */}
-      <div className="relative z-10 w-full max-w-7xl h-[95vh] max-h-[920px] bg-[#0b1020]/68 backdrop-blur-2xl border border-white/[0.15] rounded-2xl sm:rounded-3xl shadow-[0_28px_80px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col overflow-hidden text-slate-100">
+      <div className="relative z-10 w-full max-w-7xl h-[95vh] max-h-[920px] bg-[#070b17]/82 backdrop-blur-2xl border border-white/[0.16] rounded-2xl sm:rounded-3xl shadow-[0_28px_80px_rgba(0,0,0,0.78),inset_0_1px_0_rgba(255,255,255,0.14)] flex flex-col overflow-hidden text-white">
         
         {/* ========================================================================= */}
         {/* CASE A: ADMIN NOT AUTHENTICATED -> RENDER CYBER SECURITY GATEWAY */}
@@ -720,28 +720,28 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
           /* ========================================================================= */
           <>
             {/* Top Navigation & Status Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/[0.1] bg-[#060913]/55 backdrop-blur-md shrink-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/[0.1] bg-[#060913]/72 backdrop-blur-md shrink-0">
               
               {/* Title & Live Status */}
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/[0.1] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
-                  <RealisticShieldCheck className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
+                <div className="w-9 h-9 rounded-xl bg-white/[0.08] border border-white/[0.14] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]">
+                  <RealisticShieldCheck className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <h1 className="font-outfit font-bold text-base sm:text-[17px] tracking-tight text-white">
-                      ELIXORA 2.0 <span className="text-slate-400 text-xs font-medium ml-0.5">Admin</span>
+                      ELIXORA 2.0 <span className="text-slate-200 text-xs font-medium ml-0.5">Admin</span>
                     </h1>
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[10px] font-medium">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[10px] font-semibold">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                       Live
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5 mt-0.5">
-                    <RealisticClock className="w-3 h-3 shrink-0 opacity-90" />
+                  <p className="text-[11px] text-slate-200 font-mono flex items-center gap-1.5 mt-0.5">
+                    <RealisticClock className="w-3 h-3 shrink-0" />
                     <span>{currentTime} IST</span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-slate-300">{stats.total} passes issued</span>
+                    <span className="text-slate-400">•</span>
+                    <span className="text-cyan-200 font-medium">{stats.total} passes issued</span>
                   </p>
                 </div>
               </div>
@@ -750,37 +750,37 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <button
                   onClick={() => adminStore.exportToCSV()}
-                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.14] text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Export complete attendee manifest to CSV / Excel"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-slate-400" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-300" />
                   <span className="hidden sm:inline">Export CSV</span>
                 </button>
 
                 <button
                   onClick={handleSyncAllToSupabase}
                   disabled={isSyncingSupabase}
-                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.14] text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   title="Update and sync all Admin Portal registrations directly to live Supabase database"
                 >
-                  <Zap className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingSupabase ? 'animate-spin' : ''}`} />
+                  <Zap className={`w-3.5 h-3.5 text-emerald-300 ${isSyncingSupabase ? 'animate-spin' : ''}`} />
                   <span className="hidden sm:inline">{isSyncingSupabase ? 'Syncing...' : 'Sync'}</span>
                 </button>
 
                 <button
                   onClick={() => setIsAddPassOpen(true)}
-                  className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-obsidian-950 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                  className="px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
                   title="Generate a manual VIP ticket for a walk-in or guest"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">New Pass</span>
                 </button>
 
-                <div className="hidden sm:block w-px h-5 bg-white/[0.08] mx-0.5" />
+                <div className="hidden sm:block w-px h-5 bg-white/[0.15] mx-0.5" />
 
                 <button
                   onClick={handleResetData}
-                  className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="p-1.5 sm:p-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer"
                   title="Reset to initial sample demo data"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -788,7 +788,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
 
                 <button
                   onClick={handleLogout}
-                  className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                  className="p-1.5 sm:p-2 rounded-lg text-slate-200 hover:text-rose-200 hover:bg-rose-500/20 transition-colors cursor-pointer"
                   title="Log out of Admin Portal"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -796,7 +796,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
 
                 <button
                   onClick={onClose}
-                  className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                  className="p-1.5 sm:p-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/[0.12] transition-colors cursor-pointer"
                   title="Close Portal"
                 >
                   <X className="w-4 h-4" />
@@ -818,7 +818,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
             )}
 
             {/* Navigation Tabs Bar */}
-            <div className="flex items-center gap-1 px-4 sm:px-6 py-2 border-b border-white/[0.09] bg-[#060913]/40 overflow-x-auto no-scrollbar shrink-0">
+            <div className="flex items-center gap-1 px-4 sm:px-6 py-2 border-b border-white/[0.1] bg-[#070b17]/60 overflow-x-auto no-scrollbar shrink-0">
               {[
                 { id: 'overview', label: 'Overview', icon: RealisticUser, realistic: true, badge: null },
                 { id: 'registrations', label: 'Registrations', icon: Ticket, realistic: false, badge: registrations.length },
@@ -844,21 +844,21 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs sm:text-[13px] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                       isActive
-                        ? 'bg-white/[0.09] text-white font-semibold border border-white/[0.12]'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border border-transparent font-medium'
+                        ? 'bg-white/[0.13] text-white font-semibold border border-white/[0.2] shadow-sm'
+                        : 'text-slate-200 hover:text-white hover:bg-white/[0.07] border border-transparent font-medium'
                     }`}
                   >
-                    <Icon className={tab.realistic ? 'w-4 h-4 shrink-0 drop-shadow-sm' : `w-3.5 h-3.5 ${isActive ? 'text-cyan-300' : 'text-slate-400'}`} />
+                    <Icon className={tab.realistic ? 'w-4 h-4 shrink-0 drop-shadow-sm' : `w-3.5 h-3.5 ${isActive ? 'text-cyan-300' : 'text-slate-300'}`} />
                     <span>{tab.label}</span>
                     {tab.badge !== null && (
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono leading-none ${
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none ${
                         tab.id === 'schedule'
                           ? tab.isUnlocked
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-amber-500/15 text-amber-300'
+                            ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/30'
+                            : 'bg-amber-500/25 text-amber-200 border border-amber-400/30'
                           : isActive
-                            ? 'bg-white/15 text-white'
-                            : 'bg-white/[0.06] text-slate-400'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-white/[0.1] text-slate-200'
                       }`}>
                         {tab.badge}
                       </span>
@@ -879,72 +879,72 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                   {/* Top Stats Cards Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {/* 1. Total Revenue */}
-                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
-                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
+                    <div className="p-4 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] hover:border-white/[0.22] transition-colors shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
+                      <div className="flex items-center justify-between text-slate-200 text-xs font-medium mb-2.5">
                         <span>Total Revenue</span>
                         <RealisticCreditCard className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
                       <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         ₹{stats.totalRevenue.toLocaleString('en-IN')}
                       </div>
-                      <p className="text-[11px] text-emerald-400/90 mt-1">
+                      <p className="text-[11px] text-emerald-300 font-medium mt-1">
                         +₹{stats.pendingRevenue} in review
                       </p>
                     </div>
 
                     {/* 2. Total Registrations */}
-                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
-                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
+                    <div className="p-4 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] hover:border-white/[0.22] transition-colors shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
+                      <div className="flex items-center justify-between text-slate-200 text-xs font-medium mb-2.5">
                         <span>Total Passes</span>
                         <RealisticUser className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
                       <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         {stats.total}
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-1">
+                      <p className="text-[11px] text-slate-200 mt-1">
                         {stats.freshers} Freshers • {stats.seniors} Seniors
                       </p>
                     </div>
 
                     {/* 3. Verified Passes */}
-                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
-                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
+                    <div className="p-4 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] hover:border-white/[0.22] transition-colors shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
+                      <div className="flex items-center justify-between text-slate-200 text-xs font-medium mb-2.5">
                         <span>Verified</span>
                         <RealisticShieldCheck className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
                       <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         {stats.verified}
                       </div>
-                      <p className="text-[11px] text-sky-400/90 mt-1">
+                      <p className="text-[11px] text-sky-300 font-medium mt-1">
                         {Math.round((stats.verified / (stats.total || 1)) * 100)}% approval rate
                       </p>
                     </div>
 
                     {/* 4. Pending Review */}
-                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors">
-                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
+                    <div className="p-4 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] hover:border-white/[0.22] transition-colors shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
+                      <div className="flex items-center justify-between text-slate-200 text-xs font-medium mb-2.5">
                         <span>Pending UTR</span>
                         <RealisticClock className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       </div>
                       <div className="text-2xl font-bold text-white font-outfit tracking-tight">
                         {stats.pending}
                       </div>
-                      <p className={`text-[11px] mt-1 ${stats.pending > 0 ? 'text-amber-400' : 'text-slate-400'}`}>
+                      <p className={`text-[11px] font-medium mt-1 ${stats.pending > 0 ? 'text-amber-300' : 'text-slate-200'}`}>
                         {stats.pending > 0 ? 'Requires attention' : 'All clear'}
                       </p>
                     </div>
 
                     {/* 5. Food Catering */}
-                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.08] hover:border-white/[0.15] transition-colors col-span-2 sm:col-span-1">
-                      <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-2.5">
+                    <div className="p-4 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] hover:border-white/[0.22] transition-colors shadow-[0_6px_18px_rgba(0,0,0,0.3)] col-span-2 sm:col-span-1">
+                      <div className="flex items-center justify-between text-slate-200 text-xs font-medium mb-2.5">
                         <span>Food Count</span>
                         <span className="text-base leading-none" aria-hidden="true">🍽️</span>
                       </div>
                       <div className="text-2xl font-bold text-white font-outfit tracking-tight">
-                        {stats.veg}<span className="text-xs text-slate-400 font-normal ml-1 mr-2">Veg</span>
-                        {stats.nonVeg}<span className="text-xs text-slate-400 font-normal ml-1">Non</span>
+                        {stats.veg}<span className="text-xs text-slate-200 font-medium ml-1 mr-2">Veg</span>
+                        {stats.nonVeg}<span className="text-xs text-slate-200 font-medium ml-1">Non</span>
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-1">
+                      <p className="text-[11px] text-slate-200 mt-1">
                         Catering headcount
                       </p>
                     </div>
@@ -953,39 +953,39 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                   {/* Mid Row: Broadcast & Capacity Preview */}
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
                     {/* Left: Controls & Live Status */}
-                    <div className="lg:col-span-2 p-5 rounded-xl bg-white/[0.025] border border-white/[0.08] flex flex-col justify-center gap-3">
+                    <div className="lg:col-span-2 p-5 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] flex flex-col justify-center gap-3 shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
                       <h3 className="font-outfit font-semibold text-sm text-white mb-0.5">Live Controls</h3>
 
                       {/* Live Broadcast Notice Preview */}
-                      <div className="p-3.5 rounded-lg bg-white/[0.03] border border-white/[0.07] flex items-center justify-between gap-3">
+                      <div className="p-3.5 rounded-lg bg-white/[0.06] border border-white/[0.11] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <Megaphone className="w-4 h-4 text-cyan-400 shrink-0" />
+                          <Megaphone className="w-4 h-4 text-cyan-300 shrink-0" />
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-200">Website Broadcast</div>
-                            <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                            <div className="text-xs font-semibold text-white">Website Broadcast</div>
+                            <div className="text-[11px] text-slate-200 truncate mt-0.5">
                               {settings.broadcastActive ? settings.broadcastMessage : 'Currently muted'}
                             </div>
                           </div>
                         </div>
                         <button
                           onClick={() => setActiveTab('settings')}
-                          className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-200 font-medium transition-colors shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 rounded-md bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-xs text-white font-semibold transition-colors shrink-0 cursor-pointer"
                         >
                           Edit
                         </button>
                       </div>
 
                       {/* Live Schedule & Venue Status Ribbon */}
-                      <div className="p-3.5 rounded-lg bg-white/[0.03] border border-white/[0.07] flex items-center justify-between gap-3">
+                      <div className="p-3.5 rounded-lg bg-white/[0.06] border border-white/[0.11] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <RealisticCalendar className="w-5 h-5 shrink-0 drop-shadow-sm" />
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-200">Schedule &amp; Venue</div>
+                            <div className="text-xs font-semibold text-white">Schedule &amp; Venue</div>
                             <div className="text-[11px] truncate mt-0.5">
                               {settings.isDateVenueAnnounced ? (
-                                <span className="text-emerald-400">Unlocked • {settings.eventHumanDate || 'Sat, Oct 24'} • {settings.venueTitle || 'Grand Aurora Arena'}</span>
+                                <span className="text-emerald-300 font-medium">Unlocked • {settings.eventHumanDate || 'Sat, Oct 24'} • {settings.venueTitle || 'Grand Aurora Arena'}</span>
                               ) : (
-                                <span className="text-amber-400/90">Locked behind teaser (&quot;Yet to be announced&quot;)</span>
+                                <span className="text-amber-300 font-medium">Locked behind teaser (&quot;Yet to be announced&quot;)</span>
                               )}
                             </div>
                           </div>
@@ -995,7 +995,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                             setActiveTab('schedule');
                             soundController.playClick?.();
                           }}
-                          className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-200 font-medium transition-colors shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 rounded-md bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-xs text-white font-semibold transition-colors shrink-0 cursor-pointer"
                         >
                           Manage
                         </button>
@@ -1003,22 +1003,22 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                     </div>
 
                     {/* Right: Progress & Capacity Card */}
-                    <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08] flex flex-col justify-between gap-4">
+                    <div className="p-5 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] flex flex-col justify-between gap-4 shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
                       <div className="space-y-4">
                         <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
-                          <SlidersHorizontal className="w-4 h-4 text-slate-400" />
+                          <SlidersHorizontal className="w-4 h-4 text-cyan-300" />
                           Capacity Overview
                         </h3>
                         
                         {/* Attendance Progress Bar */}
                         <div className="space-y-1.5">
                           <div className="flex justify-between text-xs">
-                            <span className="text-slate-400">Gate Check-in</span>
-                            <span className="text-slate-200 font-mono">
+                            <span className="text-slate-200 font-medium">Gate Check-in</span>
+                            <span className="text-white font-mono font-semibold">
                               {stats.checkedIn}/{stats.total} ({Math.round((stats.checkedIn / (stats.total || 1)) * 100)}%)
                             </span>
                           </div>
-                          <div className="w-full h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-white/[0.14] rounded-full overflow-hidden">
                             <div 
                               className="h-full bg-cyan-400 rounded-full transition-all duration-500"
                               style={{ width: `${Math.min(100, Math.round((stats.checkedIn / (stats.total || 1)) * 100))}%` }}
@@ -1029,12 +1029,12 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                         {/* Payment Verification Progress Bar */}
                         <div className="space-y-1.5">
                           <div className="flex justify-between text-xs">
-                            <span className="text-slate-400">Verified Payments</span>
-                            <span className="text-slate-200 font-mono">
+                            <span className="text-slate-200 font-medium">Verified Payments</span>
+                            <span className="text-white font-mono font-semibold">
                               {stats.verified}/{stats.total} ({Math.round((stats.verified / (stats.total || 1)) * 100)}%)
                             </span>
                           </div>
-                          <div className="w-full h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-white/[0.14] rounded-full overflow-hidden">
                             <div 
                               className="h-full bg-emerald-400 rounded-full transition-all duration-500"
                               style={{ width: `${Math.min(100, Math.round((stats.verified / (stats.total || 1)) * 100))}%` }}
@@ -1043,33 +1043,33 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
-                        <span>Capacity: <span className="text-slate-200 font-medium">250 Guests</span></span>
-                        <span className="text-cyan-400 font-mono">{Math.round((stats.total / 250) * 100)}% booked</span>
+                      <div className="pt-3 border-t border-white/[0.1] flex items-center justify-between text-xs text-slate-200">
+                        <span>Capacity: <span className="text-white font-semibold">250 Guests</span></span>
+                        <span className="text-cyan-300 font-mono font-semibold">{Math.round((stats.total / 250) * 100)}% booked</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Recent Registrations Table Snapshot */}
-                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
+                  <div className="p-5 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
                     <div className="flex items-center justify-between mb-4">
                       <div>
                         <h3 className="font-outfit font-semibold text-sm text-white">Recent Registrations</h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Latest passes across Freshers and Seniors</p>
+                        <p className="text-xs text-slate-200 mt-0.5">Latest passes across Freshers and Seniors</p>
                       </div>
                       <button
                         onClick={() => setActiveTab('registrations')}
-                        className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-xs text-slate-200 font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                        className="px-3 py-1.5 rounded-md bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.12] text-xs text-white font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <span>View all ({registrations.length})</span>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-200" />
                       </button>
                     </div>
 
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs font-outfit">
                         <thead>
-                          <tr className="border-b border-white/[0.07] text-slate-500 uppercase tracking-wider text-[10px] font-semibold">
+                          <tr className="border-b border-white/[0.12] text-slate-200 uppercase tracking-wider text-[10px] font-bold">
                             <th className="py-2.5 px-3">Student Name</th>
                             <th className="py-2.5 px-3">Roll No</th>
                             <th className="py-2.5 px-3">Category</th>
@@ -2284,21 +2284,21 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                 <div className="space-y-4 max-w-4xl mx-auto">
                   
                   {/* Broadcast Banner Config */}
-                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
+                  <div className="p-5 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <div>
                         <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
-                          <Megaphone className="w-4 h-4 text-cyan-400" />
+                          <Megaphone className="w-4 h-4 text-cyan-300" />
                           Website Broadcast
                         </h3>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-xs text-slate-200 mt-0.5">
                           Display a live announcement banner across the top of the website.
                         </p>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
                         broadcastActiveDraft
-                          ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
-                          : 'bg-white/[0.04] border-white/[0.08] text-slate-400'
+                          ? 'bg-emerald-500/20 border-emerald-400/35 text-emerald-200'
+                          : 'bg-white/[0.08] border-white/[0.15] text-slate-200'
                       }`}>
                         {broadcastActiveDraft ? 'Active' : 'Muted'}
                       </span>
@@ -2306,7 +2306,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
 
                     <div className="space-y-3">
                       <div>
-                        <label className="text-xs font-medium text-slate-300 block mb-1.5">
+                        <label className="text-xs font-medium text-slate-100 block mb-1.5">
                           Announcement Message
                         </label>
                         <textarea
@@ -2314,12 +2314,12 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                           value={broadcastDraft}
                           onChange={(e) => setBroadcastDraft(e.target.value)}
                           placeholder="e.g. Gates Open at 6:00 PM • Bring College ID"
-                          className="w-full px-3.5 py-2.5 rounded-lg bg-white/[0.04] border border-white/[0.09] text-white text-xs placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60 transition-colors resize-none"
+                          className="w-full px-3.5 py-2.5 rounded-lg bg-[#070d1b]/90 border border-white/[0.14] text-white text-xs placeholder:text-slate-400 focus:outline-none focus:border-cyan-400/70 transition-colors resize-none"
                         />
                       </div>
 
                       <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
-                        <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                        <label className="flex items-center gap-2 text-xs text-slate-100 cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={broadcastActiveDraft}
@@ -2340,14 +2340,14 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                   </div>
 
                   {/* Live Google Sheets & Excel Cloud Integration */}
-                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
-                    <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.06] mb-4 flex-wrap">
+                  <div className="p-5 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
+                    <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.1] mb-4 flex-wrap">
                       <div>
                         <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
-                          <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                          <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
                           <span>Google Sheets &amp; Excel Sync</span>
                         </h3>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-xs text-slate-200 mt-0.5">
                           Automatically append new registrations, payments, and food preferences to your spreadsheet.
                         </p>
                       </div>
@@ -2357,9 +2357,9 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                           href={safeExternalUrl(settings.sheetsSpreadsheetUrl, '')}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
+                          className="px-3 py-1.5 rounded-lg bg-white/[0.1] hover:bg-white/[0.16] border border-white/[0.14] text-white text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
                         >
-                          <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                          <ExternalLink className="w-3.5 h-3.5 text-emerald-300" />
                           <span>Open Sheet</span>
                         </a>
                       )}
@@ -2367,7 +2367,7 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
 
                     <div className="space-y-4 text-xs">
                       <div>
-                        <label className="block text-slate-300 font-medium mb-1.5">
+                        <label className="block text-slate-100 font-medium mb-1.5">
                           Spreadsheet URL
                         </label>
                         <input
@@ -2375,15 +2375,15 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                           value={sheetsSpreadsheetDraft}
                           onChange={(e) => setSheetsSpreadsheetDraft(e.target.value)}
                           placeholder="https://docs.google.com/spreadsheets/d/your-sheet-id/edit"
-                          className="w-full px-3.5 py-2.5 rounded-lg bg-white/[0.04] border border-white/[0.09] text-slate-100 text-xs font-mono placeholder:text-slate-500 focus:outline-none focus:border-emerald-400/60 transition-colors"
+                          className="w-full px-3.5 py-2.5 rounded-lg bg-[#070d1b]/90 border border-white/[0.14] text-white text-xs font-mono placeholder:text-slate-400 focus:outline-none focus:border-emerald-400/70 transition-colors"
                         />
-                        <span className="text-[11px] text-slate-500 mt-1 block">
+                        <span className="text-[11px] text-slate-300 mt-1 block">
                           Direct link to open your Google Sheet or OneDrive Excel workbook.
                         </span>
                       </div>
 
                       <div>
-                        <label className="block text-slate-300 font-medium mb-1.5">
+                        <label className="block text-slate-100 font-medium mb-1.5">
                           Apps Script Webhook URL
                         </label>
                         <input
@@ -2391,18 +2391,18 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                           value={sheetsWebhookDraft}
                           onChange={(e) => setSheetsWebhookDraft(e.target.value)}
                           placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                          className="w-full px-3.5 py-2.5 rounded-lg bg-white/[0.04] border border-white/[0.09] text-slate-100 text-xs font-mono placeholder:text-slate-500 focus:outline-none focus:border-emerald-400/60 transition-colors"
+                          className="w-full px-3.5 py-2.5 rounded-lg bg-[#070d1b]/90 border border-white/[0.14] text-white text-xs font-mono placeholder:text-slate-400 focus:outline-none focus:border-emerald-400/70 transition-colors"
                         />
-                        <span className="text-[11px] text-slate-500 mt-1 block">
+                        <span className="text-[11px] text-slate-300 mt-1 block">
                           Receives automatic POST updates on every new ticket registration.
                         </span>
                       </div>
 
-                      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between flex-wrap gap-3">
+                      <div className="pt-2 border-t border-white/[0.1] flex items-center justify-between flex-wrap gap-3">
                         <button
                           type="button"
                           onClick={() => setShowScriptModal(true)}
-                          className="text-slate-400 hover:text-cyan-300 text-xs font-medium underline underline-offset-2 transition-colors cursor-pointer"
+                          className="text-cyan-300 hover:text-white text-xs font-medium underline underline-offset-2 transition-colors cursor-pointer"
                         >
                           View setup guide &amp; script
                         </button>
@@ -2432,53 +2432,53 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                   </div>
 
                   {/* Financial & Ticket Config */}
-                  <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08]">
+                  <div className="p-5 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
                     <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
                       <RealisticCreditCard className="w-5 h-5 shrink-0 drop-shadow-sm" />
                       Pricing &amp; UPI Details
                     </h3>
-                    <p className="text-xs text-slate-400 mt-0.5 mb-4">
+                    <p className="text-xs text-slate-200 mt-0.5 mb-4">
                       Read-only parameters used for dynamic QR codes and checkout.
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
                       <div>
-                        <label className="text-slate-400 font-medium block mb-1.5">Fresher Pass (INR)</label>
+                        <label className="text-slate-200 font-medium block mb-1.5">Fresher Pass (INR)</label>
                         <input
                           type="number"
                           value={settings.fresherPrice}
                           readOnly
-                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-[#070d1b]/85 border border-white/[0.12] text-white font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-slate-400 font-medium block mb-1.5">Senior VIP Pass (INR)</label>
+                        <label className="text-slate-200 font-medium block mb-1.5">Senior VIP Pass (INR)</label>
                         <input
                           type="number"
                           value={settings.seniorPrice}
                           readOnly
-                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-[#070d1b]/85 border border-white/[0.12] text-white font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-slate-400 font-medium block mb-1.5">Receiving UPI ID</label>
+                        <label className="text-slate-200 font-medium block mb-1.5">Receiving UPI ID</label>
                         <input
                           type="text"
                           value={settings.upiId}
                           readOnly
-                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-[#070d1b]/85 border border-white/[0.12] text-white font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-slate-400 font-medium block mb-1.5">Payee Name</label>
+                        <label className="text-slate-200 font-medium block mb-1.5">Payee Name</label>
                         <input
                           type="text"
                           value={settings.payeeName}
                           readOnly
-                          className="w-full px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06] text-slate-200 font-mono"
+                          className="w-full px-3.5 py-2 rounded-lg bg-[#070d1b]/85 border border-white/[0.12] text-white font-mono"
                         />
                       </div>
                     </div>
@@ -2487,37 +2487,37 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                   {/* Security & Data Maintenance Row */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Admin Security Passcode Info */}
-                    <div className="p-5 rounded-xl bg-white/[0.025] border border-white/[0.08] flex flex-col justify-between gap-3">
+                    <div className="p-5 rounded-xl bg-[#0b1224]/75 border border-white/[0.12] flex flex-col justify-between gap-3 shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
                       <div>
                         <h3 className="font-outfit font-semibold text-sm text-white flex items-center gap-2">
                           <RealisticLock className="w-4 h-4 shrink-0 drop-shadow-sm" />
                           Security Keys
                         </h3>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-xs text-slate-200 mt-0.5">
                           Passcodes are protected and managed via environment variables.
                         </p>
                       </div>
 
                       <div className="space-y-2 text-xs">
-                        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06]">
-                          <span className="text-slate-400">Master Passcode</span>
-                          <code className="text-slate-300 font-mono tracking-wider">••••••••</code>
+                        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#070d1b]/85 border border-white/[0.12]">
+                          <span className="text-slate-200">Master Passcode</span>
+                          <code className="text-white font-mono tracking-wider">••••••••</code>
                         </div>
-                        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.02] border border-white/[0.06]">
-                          <span className="text-slate-400">Backup Passcode</span>
-                          <code className="text-slate-300 font-mono tracking-wider">••••••••</code>
+                        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#070d1b]/85 border border-white/[0.12]">
+                          <span className="text-slate-200">Backup Passcode</span>
+                          <code className="text-white font-mono tracking-wider">••••••••</code>
                         </div>
                       </div>
                     </div>
 
                     {/* Data Reset & Export */}
-                    <div className="p-5 rounded-xl bg-white/[0.025] border border-rose-500/20 flex flex-col justify-between gap-3">
+                    <div className="p-5 rounded-xl bg-[#0b1224]/75 border border-rose-400/25 flex flex-col justify-between gap-3 shadow-[0_6px_18px_rgba(0,0,0,0.3)]">
                       <div>
-                        <h3 className="font-outfit font-semibold text-sm text-rose-300 flex items-center gap-2">
-                          <AlertTriangle className="w-4 h-4 text-rose-400" />
+                        <h3 className="font-outfit font-semibold text-sm text-rose-200 flex items-center gap-2">
+                          <AlertTriangle className="w-4 h-4 text-rose-300" />
                           Data Maintenance
                         </h3>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-xs text-slate-200 mt-0.5">
                           Download an offline CSV backup or reset local demo records.
                         </p>
                       </div>
