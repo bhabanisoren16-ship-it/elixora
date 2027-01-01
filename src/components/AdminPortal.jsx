@@ -40,7 +40,7 @@ import { adminStore } from '../utils/adminStore';
 import { soundController } from '../utils/audio';
 import { copyTextSafely } from '../utils/clipboard';
 import { safeExternalUrl, safeImageUrl } from '../utils/urlSafety';
-import { RealisticCalendar, RealisticClock, RealisticMapPin, RealisticCompass, RealisticNavigation } from './RealisticIcons';
+import { RealisticCalendar, RealisticClock, RealisticMapPin, RealisticCompass, RealisticNavigation, RealisticShieldCheck, RealisticUser, RealisticGraduationCap, RealisticCreditCard } from './RealisticIcons';
 
 export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
   // Authentication State
@@ -719,9 +719,9 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
               
               {/* Title & Live Status */}
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-400 to-cyber-violet p-[1.5px] shadow-[0_0_12px_rgba(6,182,212,0.4)]">
-                  <div className="w-full h-full bg-obsidian-950 rounded-[10px] flex items-center justify-center">
-                    <ShieldCheck className="w-5 h-5 text-cyan-300" />
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-cyan-400/35 via-obsidian-900 to-obsidian-950 p-[1.5px] border border-cyan-400/50 shadow-[0_6px_18px_rgba(0,0,0,0.55),0_0_14px_rgba(6,182,212,0.35),inset_0_1px_1px_rgba(255,255,255,0.35)]">
+                  <div className="w-full h-full bg-gradient-to-b from-obsidian-900 to-obsidian-950 rounded-[10px] flex items-center justify-center">
+                    <RealisticShieldCheck className="w-6 h-6 drop-shadow-[0_2px_4px_rgba(0,0,0,0.75)]" />
                   </div>
                 </div>
                 <div>
@@ -729,13 +729,13 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                     <h1 className="font-outfit font-extrabold text-base sm:text-lg tracking-wide text-white">
                       ELIXORA 2.0 <span className="text-cyan-400 text-xs font-mono font-normal">ADMIN NEXUS</span>
                     </h1>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-mono font-bold">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-mono font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                       LIVE
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 font-mono flex items-center gap-2">
-                    <Clock className="w-3 h-3 text-cyan-400" />
+                  <p className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
+                    <RealisticClock className="w-3.5 h-3.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)] shrink-0" />
                     <span>{currentTime} IST</span>
                     <span>•</span>
                     <span className="text-cyan-300 font-semibold">{stats.total} Passes Issued</span>
@@ -815,17 +815,18 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
             {/* Navigation Tabs Bar */}
             <div className="flex items-center gap-1 sm:gap-2 px-4 sm:px-6 py-2 border-b border-white/10 bg-obsidian-950/40 overflow-x-auto no-scrollbar shrink-0">
               {[
-                { id: 'overview', label: 'Overview & Stats', icon: Users, badge: null },
-                { id: 'registrations', label: 'Registrations', icon: Ticket, badge: registrations.length },
-                { id: 'roster', label: 'Senior VIP Roster', icon: GraduationCap, badge: Object.keys(roster).length },
+                { id: 'overview', label: 'Overview & Stats', icon: RealisticUser, realistic: true, badge: null },
+                { id: 'registrations', label: 'Registrations', icon: Ticket, realistic: false, badge: registrations.length },
+                { id: 'roster', label: 'Senior VIP Roster', icon: RealisticGraduationCap, realistic: true, badge: Object.keys(roster).length },
                 { 
                   id: 'schedule', 
                   label: 'Schedule & Venue', 
-                  icon: Calendar, 
+                  icon: RealisticCalendar,
+                  realistic: true,
                   badge: settings.isDateVenueAnnounced ? 'UNLOCKED' : 'LOCKED',
                   isUnlocked: Boolean(settings.isDateVenueAnnounced)
                 },
-                { id: 'settings', label: 'Broadcast & Config', icon: Settings, badge: null },
+                { id: 'settings', label: 'Broadcast & Config', icon: Settings, realistic: false, badge: null },
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -838,11 +839,11 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                     }}
                     className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                       isActive
-                        ? 'bg-gradient-to-r from-cyan-500/20 to-cyber-violet/20 border border-cyan-400/60 text-cyan-300 font-bold shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                        ? 'bg-gradient-to-b from-cyan-500/25 via-obsidian-900/90 to-cyber-violet/20 border border-cyan-400/60 text-cyan-200 font-bold shadow-[0_6px_16px_rgba(0,0,0,0.45),0_0_12px_rgba(6,182,212,0.28),inset_0_1px_1px_rgba(255,255,255,0.25)]'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-cyan-400' : 'text-slate-400'}`} />
+                    <Icon className={tab.realistic ? 'w-4 h-4 shrink-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]' : `w-4 h-4 ${isActive ? 'text-cyan-400' : 'text-slate-400'}`} />
                     <span>{tab.label}</span>
                     {tab.badge !== null && (
                       <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
@@ -873,70 +874,81 @@ export default function AdminPortal({ isOpen, onClose, onOpenTicket }) {
                   {/* Top Stats Cards Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                     {/* 1. Total Revenue */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-transparent border border-emerald-500/30 relative overflow-hidden">
-                      <div className="flex items-center justify-between text-emerald-400 text-xs font-semibold mb-1">
+                    <div className="p-4 rounded-2xl bg-gradient-to-b from-emerald-500/18 via-emerald-950/35 to-obsidian-950/90 border border-emerald-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
+                      <div className="flex items-center justify-between text-emerald-300 text-xs font-semibold mb-1.5">
                         <span>Total Revenue</span>
-                        <CreditCard className="w-4 h-4" />
+                        <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
+                          <RealisticCreditCard className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
+                        </div>
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit">
+                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
                         ₹{stats.totalRevenue.toLocaleString('en-IN')}
                       </div>
-                      <p className="text-[10px] text-emerald-300/80 mt-1 font-mono">
+                      <p className="text-[10px] text-emerald-300/85 mt-1 font-mono">
                         +₹{stats.pendingRevenue} in review
                       </p>
                     </div>
 
                     {/* 2. Total Registrations */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-br from-cyan-500/10 to-transparent border border-cyan-500/30 relative overflow-hidden">
-                      <div className="flex items-center justify-between text-cyan-400 text-xs font-semibold mb-1">
+                    <div className="p-4 rounded-2xl bg-gradient-to-b from-cyan-500/18 via-cyan-950/35 to-obsidian-950/90 border border-cyan-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
+                      <div className="flex items-center justify-between text-cyan-300 text-xs font-semibold mb-1.5">
                         <span>Total Passes</span>
-                        <Ticket className="w-4 h-4" />
+                        <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
+                          <RealisticUser className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
+                        </div>
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit">
+                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
                         {stats.total}
                       </div>
-                      <p className="text-[10px] text-cyan-300/80 mt-1 font-mono">
+                      <p className="text-[10px] text-cyan-300/85 mt-1 font-mono">
                         {stats.freshers} Freshers • {stats.seniors} Seniors
                       </p>
                     </div>
 
                     {/* 3. Verified Passes */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/10 to-transparent border border-sky-500/30 relative overflow-hidden">
-                      <div className="flex items-center justify-between text-sky-400 text-xs font-semibold mb-1">
+                    <div className="p-4 rounded-2xl bg-gradient-to-b from-sky-500/18 via-sky-950/35 to-obsidian-950/90 border border-sky-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
+                      <div className="flex items-center justify-between text-sky-300 text-xs font-semibold mb-1.5">
                         <span>Verified</span>
-                        <BadgeCheck className="w-4 h-4" />
+                        <div className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
+                          <RealisticShieldCheck className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
+                        </div>
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit">
+                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
                         {stats.verified}
                       </div>
-                      <p className="text-[10px] text-sky-300/80 mt-1 font-mono">
+                      <p className="text-[10px] text-sky-300/85 mt-1 font-mono">
                         {Math.round((stats.verified / (stats.total || 1)) * 100)}% approval rate
                       </p>
                     </div>
 
                     {/* 4. Pending Review */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 to-transparent border border-amber-500/30 relative overflow-hidden">
-                      <div className="flex items-center justify-between text-amber-400 text-xs font-semibold mb-1">
+                    <div className="p-4 rounded-2xl bg-gradient-to-b from-amber-500/18 via-amber-950/35 to-obsidian-950/90 border border-amber-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
+                      <div className="flex items-center justify-between text-amber-300 text-xs font-semibold mb-1.5">
                         <span>Pending UTR</span>
-                        <Clock className="w-4 h-4" />
+                        <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]">
+                          <RealisticClock className="w-5 h-5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" />
+                        </div>
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-amber-300 font-outfit">
+                      <div className="text-xl sm:text-2xl font-extrabold text-amber-300 font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
                         {stats.pending}
                       </div>
-                      <p className="text-[10px] text-amber-300/80 mt-1 font-mono">
+                      <p className="text-[10px] text-amber-300/85 mt-1 font-mono">
                         {stats.pending > 0 ? 'Requires attention' : 'All clear'}
                       </p>
                     </div>
 
                     {/* 5. Food Catering */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-br from-pink-500/10 to-transparent border border-pink-500/30 relative overflow-hidden">
-                      <div className="text-pink-400 text-xs font-semibold mb-1">
+                    <div className="p-4 rounded-2xl bg-gradient-to-b from-pink-500/18 via-pink-950/35 to-obsidian-950/90 border border-pink-400/40 relative overflow-hidden shadow-[0_10px_24px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.22)]">
+                      <div className="flex items-center justify-between text-pink-300 text-xs font-semibold mb-1.5">
                         <span>Food Count</span>
+                        <div className="w-7 h-7 rounded-lg bg-pink-500/15 border border-pink-400/35 flex items-center justify-center shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)] text-sm">
+                          🍽️
+                        </div>
                       </div>
-                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit">
+                      <div className="text-xl sm:text-2xl font-extrabold text-white font-outfit drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
                         {stats.veg} <span className="text-xs text-slate-400 font-normal">Veg</span> / {stats.nonVeg} <span className="text-xs text-slate-400 font-normal">Non</span>
                       </div>
-                      <p className="text-[10px] text-pink-300/80 mt-1 font-mono">
+                      <p className="text-[10px] text-pink-300/85 mt-1 font-mono">
                         Catering headcount
                       </p>
                     </div>
